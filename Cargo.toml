@@ -4,7 +4,6 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-rust-version.workspace = true
 publish = false
 
 [dependencies]
@@ -53,7 +52,6 @@ resolver = "2"
 edition = "2024"
 license = "ISC"
 repository = "https://github.com/leynos/wildside-engine"
-rust-version = "1.92"
 
 [workspace.dependencies]
 wildside-core = { path = "wildside-core" }
