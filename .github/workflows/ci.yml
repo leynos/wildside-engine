@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           fetch-depth: 0
-      - uses: leynos/shared-actions/.github/actions/setup-rust@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+      - uses: leynos/shared-actions/.github/actions/setup-rust@51c817c24f20cd5e15376aaabeabd62a54bfc902
         with:
           # The build standard links with `mold` on Linux (.cargo/config.toml and
           # the Makefile's gate recipes), so the linker must be installed.
@@ -35,14 +35,14 @@ jobs:
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@51c817c24f20cd5e15376aaabeabd62a54bfc902
         with:
           version: "0.6.1"
 
       - name: Check formatting
         run: make check-fmt
       - name: Install the Whitaker Dylint suite
-        uses: leynos/shared-actions/.github/actions/install-whitaker@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/install-whitaker@51c817c24f20cd5e15376aaabeabd62a54bfc902
       # `make lint` runs the docstring gate through `uv tool run`, so uv must be
       # set up before it.
       - name: Install uv
@@ -55,7 +55,7 @@ jobs:
             **/pyproject.toml
             **/uv.lock
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@51c817c24f20cd5e15376aaabeabd62a54bfc902
       - name: Lint
         run: make lint
       # The coverage step below (and coverage-main.yml on a push) runs every
@@ -74,7 +74,7 @@ jobs:
         # publisher. Measuring here on the push to main as well would write a
         # second baseline. tests/workflow_contracts holds the shape.
         if: github.event_name == 'pull_request'
-        uses: leynos/shared-actions/.github/actions/generate-coverage@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/generate-coverage@51c817c24f20cd5e15376aaabeabd62a54bfc902
         with:
           output-path: lcov.info
           format: lcov
@@ -152,7 +152,7 @@ jobs:
       # Intentional duplication with the build job keeps the matrix
       # self-contained; refactor to a composite action if this grows.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: leynos/shared-actions/.github/actions/setup-rust@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+      - uses: leynos/shared-actions/.github/actions/setup-rust@51c817c24f20cd5e15376aaabeabd62a54bfc902
         with:
           # The build standard links with `mold` on Linux (.cargo/config.toml and
           # the Makefile's gate recipes), so the linker must be installed.
