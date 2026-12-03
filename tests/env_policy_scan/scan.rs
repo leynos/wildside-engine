@@ -99,8 +99,7 @@ fn render_path(path: &Path) -> String {
 /// attribute is not one Clippy would honour either.
 fn nested_metas(list: &MetaList) -> Vec<Meta> {
     list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
-        .map(|nested| nested.into_iter().collect())
-        .unwrap_or_default()
+        .map_or_else(|_| Vec::default(), |nested| nested.into_iter().collect())
 }
 
 /// Return the lint names an `allow` meta-list suppresses.
