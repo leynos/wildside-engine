@@ -1,7 +1,6 @@
 //! Source-scan contract for the environment-access policy (issue #126).
 //!
-//! `clippy_env_policy_tests.rs` guards the configuration and
-//! `clippy_env_policy_ui_tests.rs` proves the lint fires. Neither sees a source
+//! `clippy_env_policy_tests.rs` guards the configuration. It does not see a source
 //! file that switches the lint off for itself, and `clippy::allow_attributes`
 //! does not fire on inner attributes, so a crate root can disarm the policy
 //! with every other gate green.
@@ -86,7 +85,7 @@
 //! The sample sources live in `tests/fixtures/env_policy_samples` and are
 //! loaded with `include_str!`. Their `.rs.txt` extension is deliberate: a
 //! tracked `.rs` sample would be scanned by `no_source_allows_a_policy_lint`
-//! itself and would force a second exemption.
+//! itself.
 //!
 //! The split was re-proved on 2026-09-14, because a mutation proof is only
 //! evidence about the mechanism it was run against. Each was applied alone and
@@ -110,7 +109,7 @@ mod support;
 
 use rstest::rstest;
 use scan::suppressed_lints;
-use support::{EXEMPT_SOURCES, Failure, ensure_that, scannable_sources, workspace_root};
+use support::{Failure, ensure_that, scannable_sources, workspace_root};
 
 /// Return `Ok` when the scan reports exactly one finding in `source`.
 fn exactly_one_finding(source: &str) -> Result<(), Failure> {
@@ -185,18 +184,6 @@ fn the_scan_reaches_every_package_root(#[case] package: &str) -> Result<(), Fail
     ensure_that(
         sources.iter().any(|path| path.as_str() == package),
         format!("the scan should reach {package}"),
-    )
-}
-
-/// Scenario: a contributor adds their own file to the exemption list.
-///
-/// Invariant: the list names only the compile-time fixture. An exemption that
-/// can grow silently is a hole with a comment beside it.
-#[test]
-fn only_the_ui_fixture_is_exempt() -> Result<(), Failure> {
-    ensure_that(
-        EXEMPT_SOURCES == ["tests/fixtures/env_policy_probe/src/lib.rs"],
-        format!("only the fixture may be exempt, found {EXEMPT_SOURCES:?}"),
     )
 }
 

@@ -47,9 +47,6 @@ members = [
     "wildside-solver-vrp",
     "wildside-solver-ortools",
 ]
-# The UI-test fixture is linted on its own by tests/clippy_env_policy_ui_tests.rs
-# and must never join a workspace build; its probes fail Clippy by design.
-exclude = ["tests/fixtures/env_policy_probe"]
 resolver = "2"
 
 [workspace.package]

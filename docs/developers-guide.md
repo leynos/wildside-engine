@@ -99,11 +99,10 @@ toolchain bump, and adopt the backend, through `[unstable] codegen-backend` and
 
 ## Fetching dependencies before tests
 
-The environment-policy tests start their own `cargo` on fixture crates and on
-the workspace. Cargo resolves dependencies while it holds the package-cache
-lock in `$CARGO_HOME`, so a nested `cargo` that resolves cold can wait on
-another repository's build for many minutes. The fixture crates have no
-dependencies, and those spawns set `CARGO_NET_OFFLINE=true`.
+The environment-policy configuration test starts its own offline
+`cargo metadata --no-deps` on the workspace. Cargo resolves dependencies while
+it holds the package-cache lock in `$CARGO_HOME`, so a nested `cargo` that
+resolves cold can wait on another repository's build for many minutes.
 
 `make test` runs `cargo fetch --locked` first. `ci.yml` and `coverage-main.yml`
 run the same command as an unconditional step before their test, bench and
@@ -219,31 +218,15 @@ needs a serialization group for environment reasons; a nextest group is
 justified only by a documented structural constraint such as a fixed port or a
 shared on-disk fixture.
 
-One such constraint exists: `tests/clippy_env_policy_ui_tests.rs` starts a
-nested `cargo clippy` over the fixture crate. `.config/nextest.toml` places
-that binary in the `nested-cargo` test group (`max-threads = 1`) through a
-profile override, with a slow-timeout of 120 seconds and `terminate-after = 2`,
-so a hung compile is killed after 240 seconds, inside the profile's ten minute
-`global-timeout`. The group serializes only its own members; other tests still
-run beside them. `tests/workflow_contracts/nextest_nested_cargo_test.py` parses
-the configuration and holds the property: a one-thread group includes the probe
-binary, and its allowance is above the 60 second default and below the global
-timeout. It never starts nextest or cargo.
+No test in this repository starts a nested `cargo` compile, so no nextest group
+is configured for one.
 
 ### Contract
 
-Two test files hold the policy in place, and every assertion in both was proved
-by mutation. Each file's module documentation records the mutations and the
-test each one broke.
-
-[`tests/clippy_env_policy_ui_tests.rs`](../tests/clippy_env_policy_ui_tests.rs)
-proves the lint fires. It runs Clippy over the fixture crate in
-`tests/fixtures/env_policy_probe` and reads the diagnostics: all seven methods
-are rejected, each carrying its own guidance string; an `#[allow]` is itself
-rejected; and a reasoned `#[expect]` compiles. The fixture is excluded from the
-workspace so its deliberately offending probes never reach
-`cargo clippy --workspace`, and the test points Clippy at this repository's
-`clippy.toml`, so the reason strings it asserts are the ones a contributor sees.
+Two test files hold the policy in place. Neither compiles anything: a test that
+ran Clippy over a fixture crate to prove the lint fires was deleted under the
+user's ruling of 28 November 2026 (no compile time spent testing test
+infrastructure).
 
 [`tests/clippy_env_policy_tests.rs`](../tests/clippy_env_policy_tests.rs)
 guards the configuration that makes the lint fire. It fails if any of the seven
@@ -256,7 +239,7 @@ list comes from `cargo metadata` rather than `[workspace].members`, because
 Cargo also promotes an in-tree path dependency to a member without an entry in
 that array, and is then compared with the eight names it expects.
 
-A third file, [`clippy_env_policy_source_tests.rs`][source-scan], parses the
+A further file, [`clippy_env_policy_source_tests.rs`][source-scan], parses the
 sources themselves and rejects any `allow` of `clippy::disallowed_methods`, of
 its group `clippy::style`, or of `clippy::all` or `warnings`.
 `clippy::allow_attributes` does not fire on inner attributes, so a crate-level
@@ -267,11 +250,8 @@ group is enough to do the same, because Clippy places `disallowed_methods` in
 
 [source-scan]: ../tests/clippy_env_policy_source_tests.rs
 
-It scans every tracked Rust source. One file is exempt,
-`tests/fixtures/env_policy_probe/src/lib.rs`, whose whole purpose is to be
-rejected by Clippy; the list is closed, and `only_the_ui_fixture_is_exempt`
-fails if it gains a second entry. The contract is split across
-`tests/env_policy_scan/support.rs` for the source set,
+It scans every tracked Rust source, with no exemption. The contract is split
+across `tests/env_policy_scan/support.rs` for the source set,
 `tests/env_policy_scan/scan.rs` for the attribute and token walk,
 `tests/env_policy_scan/properties.rs` for the judgement stated as properties
 over generated lint names, forms and reason strings, and the test root for the

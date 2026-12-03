@@ -64,11 +64,6 @@ fetch: ## Download the locked dependencies once, so nested cargo runs offline
 	$(CARGO) fetch --locked
 
 test: | fetch ## Run tests with warnings treated as errors
-	# `clippy_env_policy_ui_tests` lints a fixture crate in a target directory of
-	# its own, which nothing else fills, so nextest's timer would pay for that
-	# build. Compile first, then run the test once outside the timer.
-	$(GATE_RUSTFLAGS) $(CARGO) test --no-run --workspace --all-targets --features test-support $(BUILD_JOBS)
-	$(GATE_RUSTFLAGS) $(CARGO) test --workspace --features test-support --test clippy_env_policy_ui_tests $(BUILD_JOBS)
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --workspace --all-targets --features test-support $(TEST_FLAGS) $(BUILD_JOBS)
 
 # The bench targets alone, under the same features as `test`. `--benches` also
@@ -113,9 +108,8 @@ INTERROGATE_TARGETS ?= tests
 # `interrogate` recipe below looks for: the rounded percentage alone can pass a
 # lone gap.
 INTERROGATE_FLAGS ?= -vv --fail-under 100
-# Cargo target directories (build output, generated stubs and the scratch crates
-# of nested probes) are not owned by the repository. Interrogate 1.7.0 resolves
-# each `--exclude` to an absolute path and skips a file when its path matches
+# Cargo target directories (build output and generated stubs) are not owned by
+# the repository. Interrogate 1.7.0 resolves each `--exclude` to an absolute path and skips a file when its path matches
 # "<exclude>*" under fnmatch, where `*` also crosses `/`. A pattern must
 # therefore end in `/*`: a bare `target` would also skip `target_utils.py`.
 # `target/*` prunes the root directory and `*/target/*` a nested crate's.
