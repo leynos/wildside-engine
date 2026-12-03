@@ -99,11 +99,10 @@ toolchain bump, and adopt the backend, through `[unstable] codegen-backend` and
 
 ## Fetching dependencies before tests
 
-The environment-policy tests start their own `cargo` on fixture crates and on
-the workspace. Cargo resolves dependencies while it holds the package-cache
-lock in `$CARGO_HOME`, so a nested `cargo` that resolves cold can wait on
-another repository's build for many minutes. The fixture crates have no
-dependencies, and those spawns set `CARGO_NET_OFFLINE=true`.
+The environment-policy configuration test starts its own offline
+`cargo metadata --no-deps` on the workspace. Cargo resolves dependencies while
+it holds the package-cache lock in `$CARGO_HOME`, so a nested `cargo` that
+resolves cold can wait on another repository's build for many minutes.
 
 `make test` runs `cargo fetch --locked` first. `ci.yml` and `coverage-main.yml`
 run the same command as an unconditional step before their test, bench and
