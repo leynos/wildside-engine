@@ -11,14 +11,6 @@ use std::process::Command;
 /// Error type carried by the helpers and tests.
 pub type Failure = Box<dyn std::error::Error>;
 
-/// Sources permitted to allow a protected lint.
-///
-/// Only the compile-time test's fixture, whose whole purpose is to be rejected
-/// by Clippy, and which is its own workspace root so no workspace build
-/// compiles it. The list is closed: `only_the_ui_fixture_is_exempt` fails if it
-/// gains an entry.
-pub const EXEMPT_SOURCES: [&str; 1] = ["tests/fixtures/env_policy_probe/src/lib.rs"];
-
 /// Return `Err` carrying `message` when `condition` does not hold.
 pub fn ensure_that(condition: bool, message: String) -> Result<(), Failure> {
     if condition {
@@ -35,7 +27,7 @@ pub fn workspace_root() -> Result<Dir, Failure> {
         .map_err(|err| -> Failure { format!("open workspace root {root}: {err}").into() })
 }
 
-/// Return the tracked Rust sources this contract scans, exemptions removed.
+/// Return the tracked Rust sources this contract scans.
 ///
 /// Tracked files are the right set: an untracked file is not part of the
 /// sources, and a scan of the working tree would flag scratch files.
@@ -56,7 +48,7 @@ pub fn scannable_sources() -> Result<Vec<Utf8PathBuf>, Failure> {
         .map_err(|err| -> Failure { format!("decode the source listing: {err}").into() })?;
     Ok(listing
         .split('\0')
-        .filter(|path| !path.is_empty() && !EXEMPT_SOURCES.contains(path))
+        .filter(|path| !path.is_empty())
         .map(Utf8PathBuf::from)
         .collect())
 }

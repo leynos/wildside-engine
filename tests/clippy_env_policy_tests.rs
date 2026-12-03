@@ -1,7 +1,6 @@
 //! Contract coverage for the environment-access lint policy (issue #126).
 //!
-//! `clippy_env_policy_ui_tests.rs` proves the lint fires. This file guards the
-//! configuration that makes it fire: the `disallowed-methods` entries in the
+//! This file guards the configuration that makes the lint fire: the `disallowed-methods` entries in the
 //! root `clippy.toml`, the workspace `disallowed_methods` deny, each package's
 //! enforcement of that deny, the hygiene lints that stop an item-scoped
 //! `#[allow]` lowering it, and the Make target that runs Clippy over every
