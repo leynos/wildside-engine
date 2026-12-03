@@ -115,11 +115,14 @@ jobs:
         run: make nixie
       - name: Debug CLI versions
         if: ${{ failure() }}
+        # Runs after any earlier failure, including steps that precede the
+        # tool installs, so a missing tool must not fail this step and hide
+        # the real error.
         run: |
-          set -euxo pipefail
-          which mmdc
-          mmdc --version
-          bun --version
+          set -ux
+          command -v mmdc || echo "mmdc is not installed"
+          mmdc --version || true
+          bun --version || true
 
   feature-matrix:
     runs-on: ubuntu-latest
