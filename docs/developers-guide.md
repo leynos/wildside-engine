@@ -120,8 +120,9 @@ Markdown diagram validation uses Mermaid CLI, `nixie-cli`, and `merman-cli`.
 The CI workflow installs them before running `make nixie`:
 
 - Mermaid CLI is installed with Bun and verified with `mmdc --version`.
-- `nixie-cli` 1.1.0 is installed from PyPI for Python 3.14.
-- `merman-cli` 0.7.0 is installed with Rust 1.95.0.
+- `nixie-cli` 1.1.0 and `merman-cli` 0.7.0 are installed by the shared
+  `install-nixie` action, which downloads prebuilt, verified Merman release
+  assets instead of compiling them.
 
 Local validation can use the same Make target:
 
