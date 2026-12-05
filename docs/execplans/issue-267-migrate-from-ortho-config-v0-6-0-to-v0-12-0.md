@@ -1,0 +1,669 @@
+# Migrate from ortho_config v0.6.0 to v0.12.0
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS
+
+Branch: `issue-267-migrate-from-ortho-config-v0-6-0-to-v0-12-0`
+
+Roadmap item: none. Tracked by
+[issue #267](https://github.com/leynos/wildside-engine/issues/267), which
+supersedes the v0.10.0 scope of the still-open
+[issue #203](https://github.com/leynos/wildside-engine/issues/203). The
+relevant roadmap entry, "In `wildside-cli`, use the `ortho-config` crate to
+define an `ingest` command" in `docs/roadmap.md`, is already complete and stays
+untouched.
+
+## Purpose / big picture
+
+The `wildside-cli` package builds its `ingest` and `solve` subcommand settings
+with OrthoConfig: `#[derive(OrthoConfig)]` supplies the configuration schema,
+and `SubcmdConfigMerge::load_and_merge` layers defaults, a `.wildside.toml`
+file, `WILDSIDE_CMDS_<SUBCOMMAND>_*` environment variables, and explicit
+command-line values. The declared dependency is `ortho_config = "0.6.0"`, which
+resolves to `ortho_config 0.6.0` and `ortho_config_macros 0.6.0`.
+
+After this change the same commands run on the published OrthoConfig v0.12.0
+release, with the same user-observable configuration precedence, the same
+documented environment-variable names, the same CLI flags, the same
+`MissingArgument` diagnostics, and the same stdout/stderr and exit-status
+behaviour. A user can observe success by running:
+
+```plaintext
+$ WILDSIDE_CMDS_INGEST_OSM_PBF=/data/planet.osm.pbf \
+  WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP=/data/wikidata.json \
+  cargo run -p wildside-cli -- ingest
+```
+
+and receiving either a successful ingest or the same validation error the
+v0.6.0 build produced, rather than a configuration parse failure caused by the
+upgrade.
+
+The migration also imports the authoritative v0.12.0 documentation into `docs/`
+with recorded provenance, adds regression tests at the real loader boundary,
+and records which v0.12.0 migration-guide sections apply to this repository and
+which do not.
+
+## Constraints
+
+- Preserve the public CLI contract: subcommand names `ingest` and `solve`, the
+  flags `--osm-pbf`, `--wikidata-dump`, `--output-dir`, `--artefacts-dir`,
+  `--pois-db`, `--spatial-index`, `--popularity`, and `--osrm-base-url`, and
+  the positional `solve` request path.
+- Preserve the documented configuration contract in
+  `docs/wildside-engine-design/04-library-architecture.md`:
+  `WILDSIDE_CMDS_INGEST_OSM_PBF`, `WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP`, and the
+  equivalent `solve` variables, plus the `[cmds.ingest]` and `[cmds.solve]`
+  configuration-file sections. If measurement shows the shipped 0.6.0 build did
+  not honour the documented names, record the discrepancy and resolve it in
+  favour of the documented contract; do not silently rewrite the documentation
+  to match a latent defect.
+- Preserve application error mapping: all-optional derived structs continue to
+  merge successfully when nothing supplies a value, and conversion to
+  `IngestConfig`/`SolveConfig` continues to produce `CliError::MissingArgument`
+  with the documented environment-variable hint.
+- Keep OrthoConfig default features (`serde_json` and `toml`) enabled; the
+  repository uses TOML configuration files and does not use JSON5 or YAML.
+- Do not change unrelated dependencies, the pinned nightly
+  (`nightly-2026-12-01`), or the compiler-coupled tooling unless a demonstrated
+  test failure requires it. Upstream declares Rust 1.89.0; this workspace
+  already has no `rust-version` and builds on the pinned nightly, so no MSRV
+  change is expected.
+- Keep owned source files at or below 400 lines; keep Markdown prose wrapped at
+  80 columns, code blocks at 120 columns, sentence-case headings, and
+  en-GB-oxendict spelling.
+- Historical documents are immutable: do not rewrite completed ExecPlans. The
+  existing `docs/ortho-config-users-guide.md` is replaced by the v0.12.0 copy,
+  and the 0.6-era copy is retained under a versioned historical name.
+- Imported upstream documents are byte-for-byte copies. Do not edit their
+  prose, links, or table formatting; record relative-link mappings in a
+  provenance document instead.
+- No new runtime dependency is authorized. Test-only dependencies may be used
+  only if the standard library and existing dev-dependencies cannot express the
+  test; the plan currently needs none.
+- Implementation and delivery are explicitly authorized by the task: implement,
+  commit, push a draft pull request, run CodeRabbit review after each major
+  milestone, and merge when the pull request reaches equilibrium. Do not
+  publish a release.
+
+## Tolerances (exception triggers)
+
+- Files: stop and escalate if more than 20 non-ExecPlan files change. Generated
+  lockfile entries and the six verbatim imported upstream documents do not each
+  count as an independently authored file; they are counted as one import unit
+  plus the lockfile.
+- Code: stop and escalate if production and test source changes exceed 500 net
+  lines (additions minus deletions). Count Rust files under `wildside-cli/`,
+  `wildside-data/`, and `tests/`.
+- Configuration: stop and escalate if manifest, lockfile, and CI changes exceed
+  1,200 net lines. The lockfile is expected to churn because v0.12.0 adds
+  `ortho_l10n`, Fluent, `clap-dispatch`, `dirs`, `cap-std` 4, and `figment`
+  0.10-era packages.
+- Documentation: stop and escalate if authored documentation changes exceed 400
+  net lines, excluding ExecPlan files and the six byte-for-byte imports.
+- Interface: stop and escalate if a public API change beyond the dependency
+  upgrade is needed.
+- Dependencies: stop and escalate if a dependency outside the OrthoConfig
+  family must be added, removed, or upgraded to complete the migration.
+- Architecture: stop and escalate if the change requires moving configuration
+  policy or adapter boundaries beyond the existing `wildside-cli` composition
+  root.
+- Iterations: if the same focused test still fails after three attempts, stop
+  and escalate with the command, output, and attempted fixes.
+- Ambiguity: if the documented environment-variable contract and measured
+  0.6.0 behaviour disagree and either choice would be observable to users, stop
+  and record the decision in `Decision log` before choosing.
+- Time: no wall-clock limit is imposed by the task; the only time-based action
+  is the CodeRabbit rate-limit backoff.
+
+Budget survey: the current surface is two `OrthoConfig` derives
+(`wildside-cli/src/lib.rs`, `wildside-cli/src/solve.rs`), two subcommand merges
+(`load_and_merge` call sites), two `MergeComposer`-based unit tests, no
+discovery configuration, no localization, no metadata literals, no
+`cargo-orthohelp` usage, and seven environment-policy entries in `clippy.toml`.
+The only Clap defaults in the workspace are two fields in
+`wildside-data/src/bin/wikidata_etl.rs`, which does not use OrthoConfig. There
+is no comparable completed migration ExecPlan in this repository; the
+`docs/execplans/phase-4-feature-flags.md` plan shows the expected style but not
+migration-specific budgets. The estimates above therefore come from the
+affected call sites plus one new integration-test module and one provenance
+document.
+
+## Risks
+
+- Risk: the derived subcommand name (from Clap's `CommandFactory`) is the
+  package name rather than the CLI subcommand name, so the shipped build reads
+  `WILDSIDE_CMDS_WILDSIDE_CLI_*` while the documentation promises
+  `WILDSIDE_CMDS_INGEST_*`. Severity: high. Likelihood: medium. Mitigation:
+  probe the built binary before editing; if confirmed, add explicit
+  `#[command(name = "ingest")]`/`#[command(name = "solve")]` to the argument
+  structs, pin the documented names with tests, and record the decision.
+- Risk: v0.12.0's `RequiredConfigSchema` bound or `MissingRequiredValues`
+  reporting changes the all-optional merge path. Severity: medium. Likelihood:
+  low. Mitigation: every field already carries `#[serde(default)]`; test an
+  empty-layer merge and the binary's missing-argument diagnostic.
+- Risk: the lockfile update pulls unexpected transitive versions or duplicates.
+  Severity: medium. Likelihood: medium. Mitigation: perform a targeted
+  `cargo update -p ortho_config --precise 0.12.0`, then inspect `cargo tree` and
+  `cargo metadata` for duplicate OrthoConfig versions before running gates.
+- Risk: imported upstream documents fail the repository's `mdtablefix`,
+  `markdownlint`, or spelling gates. Severity: low. Likelihood: medium.
+  Mitigation: run `make check-fmt`, `make markdownlint`, and `make spelling`
+  immediately after import; if a byte-for-byte file fails a deterministic
+  formatter, record the conflict and escalate rather than silently editing the
+  imported copy.
+- Risk: the new integration tests depend on the child binary's ambient
+  environment or on a developer's home configuration. Severity: medium.
+  Likelihood: medium. Mitigation: use `Command::env_clear` and set only the
+  variables each scenario needs, including `HOME` and `XDG_CONFIG_HOME`; use
+  temporary working directories.
+- Risk: compiler admission queue delays make gate runs appear hung. Severity:
+  low. Likelihood: high. Mitigation: treat `build-limits` queue messages as
+  normal, do not start parallel builds, and delegate sequential gate runs to
+  `scrutineer`.
+
+## Progress
+
+- [x] (2026-12-05) Reconnaissance: manifests, source, tests, CI matrix, and
+  upstream v0.12.0 documentation inspected.
+- [x] (2026-12-05) Branch renamed and tracking `origin/issue-267-...`;
+  Lody session renamed and linked from issue #267.
+- [x] (2026-12-05) Annotated tag `v0.12.0` resolved to commit
+  `00d273c3bf3fa0b8009195c67be354df907c4a41`; all six document SHA-256 values
+  match the issue.
+- [x] (2026-12-05) Baseline gate run: `make test` ran 400 tests across 35
+  binaries; 400 passed, 0 failed, 0 skipped. The nextest execution took 49.571
+  seconds; the log is `/tmp/baseline-test-issue-267.out`. The full command took
+  longer because the workspace compiled from cold behind the shared
+  compiler-admission queue.
+- [ ] `EP-M0` probe: determine the environment-variable names the 0.6.0 build
+  actually reads.
+- [ ] `EP-M1` import the six upstream documents byte-for-byte and add the
+  provenance record.
+- [ ] `EP-M2` align `ortho_config` at 0.12.0 and regenerate the lockfile.
+- [ ] `EP-M3` apply source changes required by v0.12.0 and add regression tests.
+- [ ] `EP-M4` documentation updates, full gate matrix, CodeRabbit, PR, merge.
+
+## Surprises & discoveries
+
+- Observation: the repository has no test that exercises configuration file
+  discovery or environment parsing. The rstest-bdd "layering" scenarios in
+  `wildside-cli/src/tests/pipeline_steps.rs` and `solve_steps.rs` pre-merge
+  every field into the CLI struct through the private `merge_layers` helper and
+  then call the real loader; because every tested field is already `Some`, the
+  loader's file and environment tiers are never observed. Evidence:
+  `wildside-cli/src/tests/helpers.rs`. Impact: the migration must add tests at
+  the true `load_and_merge` boundary; otherwise an environment-name or file
+  discovery regression would pass the suite.
+- Observation: the only Clap defaults in the workspace are in
+  `wildside-data/src/bin/wikidata_etl.rs` (endpoint and user agent), which does
+  not use OrthoConfig. Evidence: `grep -rn default_value`. Impact: the v0.10.0
+  "explicit CLI value equal to the default" change has no OrthoConfig-generated
+  surface here.
+- Observation: `cargo tree -i ortho_config` reported "did not match any
+  packages" while `cargo metadata` listed 0.6.0. Evidence: captured baseline
+  command output. Impact: prefer `cargo metadata` and
+  `cargo tree -p wildside-cli` for the dependency evidence.
+
+## Decision log
+
+- D1. Decision: import the six upstream documents under the established
+  `docs/ortho-config-` prefix and replace `docs/ortho-config-users-guide.md`
+  with the v0.12.0 copy, moving the 0.6-era copy to
+  `docs/ortho-config-v0-6-0-users-guide.md`. Rationale: the prefix is the
+  repository's existing convention; keeping the old guide as a versioned
+  historical document satisfies "retain historical guides" without leaving a
+  stale unversioned copy. Date/Author: 2026-12-05 / plan author.
+- D2. Decision: record provenance and relative-link mappings in
+  `docs/ortho-config-doc-provenance.md` rather than rewriting imported links.
+  Rationale: byte-for-byte fidelity is required, and the repository has no
+  link-checking gate that would reject upstream-only targets. Date/Author:
+  2026-12-05 / plan author.
+- D3. Decision: add loader-boundary tests using `MapEnv` and `_with_env`
+  loaders for layering, plus a small number of child-process tests for exit
+  status and stream contracts. Rationale: injected sources are hermetic,
+  parallel, and exercise the real derive-generated loader; child processes
+  cover the application boundary without mutating the parent environment.
+  Date/Author: 2026-12-05 / plan author.
+- D4. Decision: keep OrthoConfig default features and do not adopt optional
+  v0.12.0 capabilities (profiles, metrics, agent context, Fluent isolation,
+  structured output). Rationale: the application has no consumer for them, and
+  the task says adopt optional capabilities only where they replace code the
+  migration must change. Date/Author: 2026-12-05 / plan author.
+
+## Outcomes & retrospective
+
+Pending. At completion this section will summarise the resolved
+environment-name finding, the before/after dependency graph, the applied and
+inapplicable migration-guide sections, gate results, and the
+baseline-versus-migrated test inventory.
+
+## Context and orientation
+
+`wildside-cli/src/lib.rs` defines `Cli` (Clap `Parser`) with `Ingest` and
+`Solve` variants, `IngestArgs` (Clap `Parser`, Serde, `OrthoConfig`, `Default`)
+with prefix `WILDSIDE`, and `IngestConfig` with `validate_sources`.
+`run_ingest` calls `resolve_ingest_config`, which calls `args.into_config()`;
+`into_config` calls `self.load_and_merge()` and maps `OrthoError` into
+`CliError::Configuration`. `wildside-cli/src/solve.rs` mirrors this with
+`SolveArgs`, `SolveConfig`, and the same `load_and_merge` call.
+`wildside-cli/src/error.rs` holds `CliError`, including
+`Configuration(Arc<ortho_config::OrthoError>)` and
+`MissingArgument { field, env }`.
+
+`wildside-cli/src/tests/solve_unit.rs` calls `SolveArgs::merge_from_layers`
+with an `ortho_config::MergeComposer` to test precedence;
+`wildside-cli/src/tests/helpers.rs` manually merges layer overrides for the
+rstest-bdd scenarios. Neither reaches discovery, environment parsing, or the
+generated required-value schema.
+
+The application loads OrthoConfig as a subcommand merge, not as a root
+configuration. In v0.12.0 the subcommand loader reads `[cmds.<name>]` from
+discovered files (on Unix: `$HOME/.wildside.toml`, XDG
+`$XDG_CONFIG_HOME/wildside/config.toml` and
+`$XDG_CONFIG_DIRS/*/wildside/ config.toml`, then `./.wildside.toml`) and
+`<PREFIX>_CMDS_<NAME>_*` from the environment. The `<NAME>` comes from
+`<T as clap::CommandFactory>::command().get_name()`. The migration guide's
+derived-discovery sections (explicit selector fail-closed, Windows path
+anchoring, `extends` depth) concern `ConfigDiscovery` used by `load()`; this
+application's subcommand loader has no `CONFIG_PATH` selector and no `extends`
+call site, so those sections are recorded as not applicable rather than tested.
+
+Gate commands: `make check-fmt`, `make lint`, `make test`, `make test-benches`,
+`make markdownlint`, `make spelling`, `make nixie`, and
+`make test-workflow-contracts`. CI also runs a seven-entry feature matrix
+through `make test` with `TEST_FLAGS`. The compiler is pinned by
+`rust-toolchain.toml` to `nightly-2026-12-01`, which resolves to
+`rustc 1.102.0-nightly (75a3786af 2026-11-30)` and
+`cargo 1.102.0-nightly (39eba940b 2026-11-27)`.
+
+## Conformance basis
+
+Upstream artefacts inspected:
+
+- `leynos/ortho-config` annotated tag `v0.12.0`, tag object
+  `33317381aeab22b4639aa1733658b1c23e2baa2a`, peeled commit
+  `00d273c3bf3fa0b8009195c67be354df907c4a41`.
+- `docs/v0-12-0-migration-guide.md`, `docs/v0-11-0-migration-guide.md`,
+  `docs/v0-10-0-migration-guide.md`, `docs/v0-9-0-migration-guide.md`,
+  `docs/v0-7-0-migration-guide.md`, `docs/users-guide.md`, and `CHANGELOG.md`
+  at that commit.
+- Repository design: `docs/wildside-engine-design/04-library-architecture.md`
+  (configuration fan-in, documented environment names), `docs/roadmap.md`
+  (completed OrthoConfig item), `docs/developers-guide.md` (environment access
+  policy, build standard).
+
+Derived requirements and gaps:
+
+- `REQ-CONFIG-PRECEDENCE`: defaults < file < environment < explicit CLI, for
+  both subcommands.
+- `REQ-CONFIG-ENV-NAMES`: the documented
+  `WILDSIDE_CMDS_<SUBCOMMAND>_<FIELD>` names are the names the loader reads.
+- `REQ-CONFIG-FILE-SECTIONS`: `[cmds.ingest]` and `[cmds.solve]` file sections
+  are read.
+- `REQ-CONFIG-ERRORS`: absent required values surface as
+  `CliError::MissingArgument`; malformed configuration surfaces as
+  `CliError::Configuration`, never as silent defaults.
+- `REQ-CONFIG-CLI`: flags and positional arguments behave unchanged, including
+  exit status and stdout/stderr separation.
+- `GAP-NO-BOUNDARY-TESTS`: no test exercises the real loader, discovery, or
+  environment parsing.
+- `GAP-VERSION`: declared and resolved OrthoConfig is 0.6.0.
+- `GAP-DOCS`: the v0.12.0 documentation set and provenance are absent.
+
+Trace chain:
+
+```plaintext
+REQ-CONFIG-PRECEDENCE -> EP-M3 -> wildside-cli::tests::config_layering::*
+REQ-CONFIG-ENV-NAMES  -> EP-M0, EP-M3 -> env-name probe and layering test
+REQ-CONFIG-ERRORS     -> EP-M3 -> missing-argument and malformed-file tests
+GAP-NO-BOUNDARY-TESTS -> EP-M3 -> new integration and unit tests
+GAP-VERSION           -> EP-M2 -> Cargo.toml and Cargo.lock evidence
+GAP-DOCS              -> EP-M1 -> imported files and provenance hashes
+```
+
+## Verification plan
+
+### Abstract model
+
+The configuration surface is a total order of layers
+`defaults < file < environment < explicit CLI`. Each layer maps a fixed key set
+(`osm_pbf`, `wikidata_dump`, `output_dir`; `request_path`, `artefacts_dir`,
+`pois_db`, `spatial_index`, `popularity`, `osrm_base_url`) to optional values.
+The loader produces a merged `IngestArgs`/`SolveArgs`; application conversion
+then either derives defaults (`output_dir = "."`, artefact paths under
+`artefacts_dir`, `osrm_base_url` default) or reports the first missing required
+value in field order.
+
+File discovery for the subcommand loader is a fixed candidate list; the first
+existing parseable file contributes the `[cmds.<name>]` section. Environment
+names are the documented prefix/name/field concatenation. Preconditions:
+exactly one subcommand is parsed; each test supplies explicit file contents,
+environment entries, and CLI arguments.
+
+### Invariants and lemmas
+
+- `INV-LAYER-ORDER`: for every key, the value from the highest supplied layer
+  survives, for all four layer combinations.
+- `INV-ENV-NAMES`: the loader reads exactly the documented environment names
+  for each subcommand and field.
+- `INV-FILE-SECTIONS`: the loader reads `[cmds.ingest]` and `[cmds.solve]` from
+  the discovered file, and ignores unrelated sections.
+- `INV-NO-SILENT-FAILURE`: a malformed discovered file or invalid value yields
+  `CliError::Configuration`; it never yields a defaulted value.
+- `INV-MISSING-ARG`: with no layer supplying a required key, conversion yields
+  `CliError::MissingArgument` naming that key and its documented environment
+  variable.
+- `INV-CLI-STREAMS`: success writes only the documented payload to stdout;
+  failures write diagnostics to stderr and exit non-zero.
+- `L-ALL-OPTIONAL`: because every derived field is `Option<T>` with
+  `#[serde(default)]`, an empty merged document deserializes successfully and
+  leaves application-level validation to report absence.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-ORTHO-DERIVE`: the `OrthoConfig` derive generates the schema, prefix
+  normalisation, environment provider, and layer merge described by the v0.12.0
+  user's guide. Verified only through its observable boundary.
+- `AXIOM-CLAP-NAME`: Clap's `CommandFactory::command().get_name()` is the
+  loader's subcommand-name source. This axiom is itself probed in `EP-M0`
+  because the documented environment contract depends on it.
+- `AXIOM-FS`: the host filesystem honours ordinary `create`/`read` semantics
+  in temporary directories.
+- `AXIOM-NO-HOST-CONFIG`: tests clear `HOME`, `XDG_CONFIG_HOME`, and
+  `XDG_CONFIG_DIRS` (or inject an empty `MapEnv`) so a developer's real
+  configuration cannot affect results.
+
+### Methods per obligation
+
+- Obligation `INV-LAYER-ORDER` / `L-ALL-OPTIONAL`.
+  Method: parameterized `rstest` cases over a four-layer truth table, using
+  `SolveArgs::load_and_merge_with_env` with `MapEnv` and a temporary
+  `.wildside.toml`. Rationale: finite, explicit combinations with distinct
+  semantics; no generated input space is needed. Domain: {no layer, file,
+  file+env, file+env+CLI} for at least one `solve` key and one `ingest` key.
+  Artefact: new test module under `wildside-cli/src/tests/` (compiled by
+  `mod tests`). Evidence:
+  `cargo nextest run -p wildside-cli -E 'test(config_layering)'` fails before
+  the migration only if the loader contract changed; after the migration it
+  passes. Non-vacuity: each case asserts a distinct winning value and also
+  asserts the losing values are absent, so a loader that ignores a layer fails.
+- Obligation `INV-ENV-NAMES`.
+  Method: named tests that set the documented names and assert the merged
+  value, plus a negative control using a deliberately wrong name
+  (`WILDSIDE_CMDS_WILDSIDE_CLI_REQUEST_PATH`) that must be ignored. Rationale:
+  an exact string contract; parameterized examples are the natural form.
+  Domain: one field per subcommand, documented name and wrong-name control.
+  Artefact: same test module. Evidence: the documented-name case fails on a
+  loader that uses the package name. Non-vacuity: the negative control proves
+  the test is not merely observing a default.
+- Obligation `INV-FILE-SECTIONS`.
+  Method: temp-directory test writing `[cmds.solve]` and an unrelated
+  `[cmds.other]` section; assert the solve key is read and the unrelated key is
+  ignored. Rationale: exact parser contract. Artefact: same test module.
+  Evidence: `SolveArgs::load_and_merge_with_env` with `MapEnv` whose
+  `current_dir` is the temp directory. Non-vacuity: also assert that removing
+  the solve section leaves the field unset.
+- Obligation `INV-NO-SILENT-FAILURE`.
+  Method: child-process integration test running the built binary with a
+  malformed `.wildside.toml` in a temporary working directory. Rationale: the
+  error-to-exit-status mapping lives at the binary boundary. Artefact:
+  `wildside-cli/tests/config_cli.rs`. Evidence: assert non-zero exit and stderr
+  containing the configuration failure, with `Command::env_clear` and explicit
+  environment. Non-vacuity: a valid-file control run reaches the
+  missing-argument path instead.
+- Obligation `INV-MISSING-ARG`.
+  Method: existing unit tests plus a child-process test with no configuration.
+  Rationale: finite contract with a stable message. Artefact:
+  `wildside-cli/src/tests/unit.rs` (existing) and
+  `wildside-cli/tests/config_cli.rs`. Evidence: stderr contains
+  `missing osm-pbf (set --osm-pbf or WILDSIDE_CMDS_INGEST_OSM_PBF)`.
+  Non-vacuity: supplying the value changes the error to the next missing key,
+  proving the first key was actually observed.
+- Obligation `INV-CLI-STREAMS`.
+  Method: child-process tests checking exit status and stream separation for
+  `--help` and a failure path. Rationale: the binary is the owning boundary.
+  Artefact: `wildside-cli/tests/config_cli.rs`. Evidence: `--help` exits 0 and
+  writes usage to stdout; missing configuration exits non-zero and writes to
+  stderr with empty stdout. Non-vacuity: both streams are asserted so a
+  panic-to-stdout regression is caught.
+
+### Formal verification decision
+
+No model checking or formal proof is warranted. The change is a dependency
+migration whose promises are finite, observable layer/precedence and error
+contracts, exercised with example-based tests at the real loader and binary
+boundaries. Stronger methods would add no coverage of third-party loader
+internals beyond what the boundary tests observe.
+
+### Suggested BDD features
+
+The repository already uses rstest-bdd, but the new obligations are
+configuration-precedence contracts better expressed as parameterized tests than
+prose scenarios. No new feature file is proposed; the existing
+`ingest_command.feature` layering scenario keeps its current role. If a BDD
+scenario is added later, it must exercise the real loader rather than the
+private `merge_layers` helper.
+
+## Plan of work
+
+### `EP-M0` environment-name probe
+
+Build the current baseline binary (the baseline `make test` run produces it),
+then run it with `WILDSIDE_CMDS_INGEST_OSM_PBF` and
+`WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP` set to nonexistent paths:
+
+```plaintext
+Working directory: repository root
+$ WILDSIDE_CMDS_INGEST_OSM_PBF=/nonexistent/osm \
+  WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP=/nonexistent/wiki \
+  ./target/debug/wildside ingest
+```
+
+Expected on success of the documented contract: stderr reports
+`osm-pbf path "/nonexistent/osm" does not exist`. If instead stderr reports
+`missing osm-pbf`, repeat with `WILDSIDE_CMDS_WILDSIDE_CLI_OSM_PBF` to confirm
+the package-name hypothesis. Record the outcome in `Surprises & discoveries`
+and, if the documented name fails, add `#[command(name = "ingest")]` and
+`#[command(name = "solve")]` in `EP-M3` so the documented contract holds.
+
+### `EP-M1` documentation import and provenance
+
+Copy the six files from the pinned upstream commit into `docs/`:
+
+- `docs/users-guide.md` → `docs/ortho-config-users-guide.md`
+- `docs/v0-7-0-migration-guide.md` →
+  `docs/ortho-config-v0-7-0-migration-guide.md`
+- `docs/v0-9-0-migration-guide.md` →
+  `docs/ortho-config-v0-9-0-migration-guide.md`
+- `docs/v0-10-0-migration-guide.md` →
+  `docs/ortho-config-v0-10-0-migration-guide.md`
+- `docs/v0-11-0-migration-guide.md` →
+  `docs/ortho-config-v0-11-0-migration-guide.md`
+- `docs/v0-12-0-migration-guide.md` →
+  `docs/ortho-config-v0-12-0-migration-guide.md`
+
+Move the existing 0.6-era `docs/ortho-config-users-guide.md` to
+`docs/ortho-config-v0-6-0-users-guide.md` before the replacement. Write
+`docs/ortho-config-doc-provenance.md` with the upstream repository, tag object,
+peeled commit, a source/destination/SHA-256 table, and the relative-link
+mapping. Verify each imported destination hash with `sha256sum` against the
+values in the issue. Run `make check-fmt`, `make markdownlint`, and
+`make spelling`; if any byte-for-byte document fails a deterministic gate,
+record the conflict and escalate.
+
+### `EP-M2` dependency alignment
+
+Change `wildside-cli/Cargo.toml` from `ortho_config = "0.6.0"` to
+`ortho_config = "0.12.0"`. Regenerate `Cargo.lock` with:
+
+```plaintext
+cargo update -p ortho_config --precise 0.12.0
+cargo update -p ortho_config_macros --precise 0.12.0
+```
+
+Then verify with `cargo metadata --locked` and
+`cargo tree -p wildside-cli -i ortho_config` (or `cargo tree --workspace`) that
+only 0.12.0 resolves, that `ortho_config_macros` is 0.12.0, and that
+`ortho_l10n` 0.12.0 enters the graph. Confirm default features remain enabled.
+
+### `EP-M3` source, tests, and contract fixes
+
+Apply any source change required by the v0.12.0 API. The expected changes are:
+
+- add explicit Clap command names if `EP-M0` confirms the documented
+  environment names do not resolve;
+- keep `load_and_merge` call sites, now satisfied by the derive-provided
+  `RequiredConfigSchema`;
+- keep `MergeComposer`/`MergeLayer` unit tests, adjusting only if the v0.12.0
+  signatures differ.
+
+Add `wildside-cli/tests/config_cli.rs` for the binary boundary and a new
+in-crate test module `wildside-cli/src/tests/config_layering.rs` (registered
+from `wildside-cli/src/tests/mod.rs`) for the loader boundary. The in-crate
+tests use `MapEnv::new().with_current_dir(temp_dir)` and
+`SolveArgs::load_and_merge_with_env`; they cover file-only, file+environment,
+file+environment+CLI, documented-name, wrong-name control, file-section, and
+empty-layer cases. The binary tests use `std::process::Command` with
+`env!("CARGO_BIN_EXE_wildside")`, `env_clear`, explicit environment, and
+temporary working directories.
+
+### `EP-M4` documentation, gates, review, and delivery
+
+Update `docs/developers-guide.md` or the relevant design document with the
+effective OrthoConfig version, the environment-name contract, and the test
+strategy, following the documentation style guide. Record the applicability
+matrix for every v0.12.0 migration-guide section in the PR description (and,
+where durable, the provenance document). Run the full gate sequence through
+`scrutineer`, then request `coderabbit review --agent`, clear findings, push
+the draft PR with `(#267)` in the title and `Closes #267` in the body, and
+merge when equilibrium is reached.
+
+## Milestones and plateaus
+
+- `EP-M0` outcome: measured environment-name behaviour recorded.
+  Requirements: `REQ-CONFIG-ENV-NAMES`, `AXIOM-CLAP-NAME`. Acceptance evidence:
+  probe transcript. Conformance check: no source changed; the finding is
+  recorded. Recovery: none needed. Remaining gaps: contract fix if required.
+  Compatibility decision: none.
+- `EP-M1` outcome: provenance-complete v0.12.0 documentation set in `docs/`.
+  Requirements: `GAP-DOCS`. Acceptance evidence: matching SHA-256 values and
+  passing Markdown gates. Conformance check: imported files untouched; old
+  guide retained. Recovery: restore the old file from Git and re-import.
+  Remaining gaps: none. Compatibility decision: none.
+- `EP-M2` outcome: `ortho_config` 0.12.0 declared and locked.
+  Requirements: `GAP-VERSION`. Acceptance evidence: metadata and tree output.
+  Conformance check: default features unchanged; no unrelated upgrades.
+  Recovery: `git checkout Cargo.lock` and retry a targeted update. Remaining
+  gaps: source adaptation. Compatibility decision: none.
+- `EP-M3` outcome: source compiles and the boundary contract is pinned by
+  tests. Requirements: `REQ-CONFIG-*`, `GAP-NO-BOUNDARY-TESTS`. Acceptance
+  evidence: focused tests pass; negative controls fail when mutated.
+  Conformance check: only `wildside-cli` source and tests change; no public API
+  change. Recovery: revert the source change and re-apply from the failing
+  test. Remaining gaps: full gates and documentation. Compatibility decision:
+  none.
+- `EP-M4` outcome: all gates green, CodeRabbit clear, draft PR merged.
+  Requirements: delivery. Acceptance evidence: gate logs, PR checks, merge
+  commit. Conformance check: diff matches the plan; no unrelated files.
+  Recovery: fix forward and re-run the failed gate only. Remaining gaps: none.
+  Compatibility decision: none.
+
+## Concrete steps
+
+```plaintext
+Working directory: repository root
+Baseline: make test 2>&1 | tee /tmp/baseline-test-issue-267.out
+Red: cargo nextest run -p wildside-cli -E 'test(config_layering)'
+     -> fails because the documented env name is not read (if EP-M0 confirms)
+Green: same command -> passes after the contract fix
+Refactor: make check-fmt && make lint
+Full gates (sequential):
+  make check-fmt
+  make lint
+  make test
+  make test-benches
+  make markdownlint
+  make spelling
+  make nixie
+  make test-workflow-contracts
+Feature matrix (sequential, via scrutineer):
+  TEST_FLAGS="--no-default-features --features solver-vrp,store-sqlite" make test
+  TEST_FLAGS="--no-default-features" make test
+  TEST_FLAGS="--all-features" make test
+  TEST_FLAGS="--no-default-features --features solver-vrp" make test
+  TEST_FLAGS="--no-default-features --features solver-ortools" make test
+  TEST_FLAGS="--no-default-features --features store-sqlite" make test
+  TEST_FLAGS="--no-default-features --features solver-vrp,solver-ortools" make test
+  TEST_FLAGS="--no-default-features --features solver-ortools,store-sqlite" make test
+```
+
+Logs go under `/tmp/<action>-issue-267-<branch>.out` with `pipefail` enabled.
+
+## Validation and acceptance
+
+- Dependency: `cargo metadata --locked` reports `ortho_config 0.12.0` and
+  `ortho_config_macros 0.12.0`; no other OrthoConfig version appears in
+  `cargo tree`.
+- Loader: the new `config_layering` tests pass and each asserts a distinct
+  winning layer value; the wrong-name control leaves the field unset.
+- Binary: `wildside ingest` with no configuration exits non-zero, writes the
+  documented missing-argument diagnostic to stderr, and writes nothing to
+  stdout; with the documented environment variables set it proceeds to source
+  validation.
+- Files: a malformed `.wildside.toml` produces a configuration error rather
+  than a silent default.
+- Regression: `make test` passes with a test count equal to the baseline plus
+  the new tests; every difference is explained in the PR.
+- Quality: `make check-fmt`, `make lint`, `make markdownlint`, `make spelling`,
+  `make nixie`, and `make test-workflow-contracts` pass.
+- Feature matrix: all seven `TEST_FLAGS` combinations pass.
+- Review: `coderabbit review --agent` reports no unresolved concerns before
+  the draft PR is marked ready and merged.
+
+## Idempotence and recovery
+
+The document import is idempotent: re-copying from the pinned commit restores
+byte-for-byte content. The lockfile update can be retried with the same targeted
+`cargo update`; `git checkout -- Cargo.lock` restores the baseline. Tests use
+`tempfile::TempDir`, so they clean up on success and failure. Gate runs are
+read-only apart from build artefacts. If a gate fails, read its captured log
+and fix the cause; do not re-run a passing gate.
+
+## Artefacts and notes
+
+Baseline evidence (captured before edits):
+
+- `HEAD`: `1fdc55e2c804b04b19046992db8096765e7f7128` (2026-12-03).
+- Compiler: `rustc 1.102.0-nightly (75a3786af 2026-11-30)`, host
+  `x86_64-unknown-linux-gnu`, LLVM 23.1.6; Cargo
+  `1.102.0-nightly (39eba940b 2026-11-27)`.
+- Declared: `ortho_config = "0.6.0"`; resolved: `ortho_config 0.6.0`,
+  `ortho_config_macros 0.6.0`.
+- `build-limits-status`: capacity 4, healthy, `live_work` fault with automatic
+  recovery pending; builds queue normally.
+- Baseline `make test`: recorded in the `Progress` section and the PR when the
+  background run completes.
+
+## Interfaces and dependencies
+
+- `wildside_cli::IngestArgs` and `wildside_cli::solve::SolveArgs` remain
+  private/`pub(crate)`; no new public API.
+- `CliError::Configuration(Arc<ortho_config::OrthoError>)` keeps its shape;
+  v0.12.0's `OrthoError` is still non-exhaustive, and the application does not
+  match on it.
+- Authorized dependency: `ortho_config = "0.12.0"` in
+  `wildside-cli/Cargo.toml`, with default features. `ortho_config_macros`
+  enters only transitively through `ortho_config`.
+- No test-only dependency is needed: `tempfile`, `rstest`, `serde_json`, and
+  `rstest-bdd` are already dev-dependencies; the binary path is available to
+  integration tests through Cargo's `CARGO_BIN_EXE_wildside`.
+
+## Revision note
+
+- 2026-12-05: Initial draft created from the issue text, repository
+  reconnaissance, and the upstream v0.12.0 migration guides. Baseline counts
+  and the environment-name probe result are pending.
