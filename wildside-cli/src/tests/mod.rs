@@ -6,6 +6,7 @@
 
 use super::*;
 
+mod config_layering;
 mod feature_flag_steps;
 mod feature_flags;
 mod helpers;

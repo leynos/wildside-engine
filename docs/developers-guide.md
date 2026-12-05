@@ -310,6 +310,28 @@ and `allow_attributes_without_reason`. Those two matter: an item-scoped
 policy would be bypassable in exactly the packages that carry it locally. Issue
 124 folds all three into `[lints] workspace = true`.
 
+## Configuration dependency
+
+`wildside-cli` layers its subcommand settings with OrthoConfig 0.12.0. The
+`ingest` and `solve` argument structs derive `OrthoConfig` with the `WILDSIDE`
+prefix, and `SubcmdConfigMerge::load_and_merge` merges four tiers: the struct
+defaults, a discovered `.wildside.toml` `[cmds.<command>]` section,
+`WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment variables, and explicit
+command-line values. The environment and file spellings are part of the public
+CLI contract; the design record is
+[the library architecture](wildside-engine-design/04-library-architecture.md).
+
+The loader derives its namespace from Clap's command name, which defaults to
+the Cargo package name. Each argument struct therefore carries an explicit
+`#[command(name = ...)]`; removing it would silently redirect the loader to
+`wildside-cli` and break the documented variables.
+
+`wildside-cli/src/tests/config_layering.rs` pins the precedence matrix and the
+environment names with an injected `MapEnv`, and
+`wildside-cli/tests/config_cli.rs` pins the binary's exit status and stream
+contracts in child processes. Prefer those seams over process-environment
+mutation.
+
 ## CodeScene coverage publication
 
 Main owns CodeScene. `.github/workflows/coverage-main.yml` is the one

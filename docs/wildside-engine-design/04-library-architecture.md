@@ -68,10 +68,14 @@ clear boundaries while allowing for atomic changes across crates when necessary.
     `--osm-pbf` and `--wikidata-dump` flags map to
     `WILDSIDE_CMDS_INGEST_OSM_PBF` and `WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP`
     environment variables, so CI pipelines and operators can set defaults once
-    rather than repeating long paths. Until the downstream orchestration hooks
-    are implemented, the CLI validates that both files exist and surfaces clear
-    `MissingArgument` or `MissingSourceFile` errors. This keeps the UX stable
-    while further pipeline work completes.
+    rather than repeating long paths. A `.wildside.toml` file can supply the
+    same values in a `[cmds.ingest]` section, and explicit flags win over both.
+    Until the downstream orchestration hooks are implemented, the CLI validates
+    that both files exist and surfaces clear `MissingArgument` or
+    `MissingSourceFile` errors. This keeps the UX stable while further pipeline
+    work completes. The loader-boundary tests in
+    `wildside-cli/src/tests/config_layering.rs` pin this precedence order and
+    the documented environment names.
 
   - (Planned) `score`: Triggers the batch computation of global popularity
     scores.

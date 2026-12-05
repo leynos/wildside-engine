@@ -179,12 +179,26 @@ document.
   seconds; the log is `/tmp/baseline-test-issue-267.out`. The full command took
   longer because the workspace compiled from cold behind the shared
   compiler-admission queue.
-- [ ] `EP-M0` probe: determine the environment-variable names the 0.6.0 build
-  actually reads.
-- [ ] `EP-M1` import the six upstream documents byte-for-byte and add the
-  provenance record.
-- [ ] `EP-M2` align `ortho_config` at 0.12.0 and regenerate the lockfile.
-- [ ] `EP-M3` apply source changes required by v0.12.0 and add regression tests.
+- [x] (2026-12-05) `EP-M1` imported the six upstream documents byte-for-byte,
+  added the provenance record, and committed them as `252cf6e`; the CodeRabbit
+  documentation findings were addressed in `b23c5e1`. `make check-fmt`,
+  `markdownlint-cli2`, and the spelling gate pass.
+- [x] (2026-12-05) `EP-M2` aligned `ortho_config` at 0.12.0 and regenerated
+  `Cargo.lock` with `cargo update -p ortho_config --precise 0.12.0`.
+  `cargo metadata --locked` resolves `ortho_config 0.12.0`,
+  `ortho_config_macros 0.12.0`, and `ortho_l10n 0.12.0`; the inverse tree shows
+  `ortho_config v0.12.0` owned only by `wildside-cli`.
+- [x] (2026-12-05) `EP-M0` probe: source inspection showed Clap names a
+  `Parser` struct after the Cargo package; the red run then confirmed it at
+  runtime. The standalone 0.6.0 binary build was stopped by the background time
+  limit while queued, and the injected test API does not exist in 0.6.0, so the
+  red test ran on 0.12.0.
+- [x] (2026-12-05) `EP-M3` added the loader and binary contract tests. The red
+  run on 0.12.0 reported 18 tests: 7 passed, 11 failed; the documented names
+  were ignored and the package-name controls were read. After adding explicit
+  `#[command(name = ...)]`, the same run reported 18 passed, 0 failed. Logs:
+  `/tmp/red12-config-tests-issue-267.out` and
+  `/tmp/green-config-tests-issue-267.out`.
 - [ ] `EP-M4` documentation updates, full gate matrix, CodeRabbit, PR, merge.
 
 ## Surprises & discoveries
@@ -207,6 +221,20 @@ document.
   packages" while `cargo metadata` listed 0.6.0. Evidence: captured baseline
   command output. Impact: prefer `cargo metadata` and
   `cargo tree -p wildside-cli` for the dependency evidence.
+- Observation: the injected `MapEnv` and `_with_env` loaders do not exist in
+  OrthoConfig 0.6.0. Evidence: the first red run failed to compile with
+  `unresolved import ortho_config::MapEnv` and no `load_and_merge_with_env`
+  method. Impact: the hermetic loader tests can only run on the upgraded
+  release, so the red stage moves to 0.12.0 with the namespace still
+  uncorrected.
+- Observation: on 0.12.0 with the argument structs unchanged, the loader read
+  `WILDSIDE_CMDS_WILDSIDE_CLI_REQUEST_PATH` and ignored
+  `WILDSIDE_CMDS_SOLVE_REQUEST_PATH`; `[cmds.solve]` was ignored too. Evidence:
+  the red run reported 18 tests, 7 passed and 11 failed, including the
+  package-name control failing because it *was* read and the documented-name
+  case failing because it was not; log `/tmp/red12-config-tests-issue-267.out`.
+  Impact: confirms the namespace defect and justifies the explicit
+  `#[command(name = ...)]`.
 
 ## Decision log
 
@@ -233,10 +261,24 @@ document.
   structured output). Rationale: the application has no consumer for them, and
   the task says adopt optional capabilities only where they replace code the
   migration must change. Date/Author: 2026-12-05 / plan author.
+- D5. Decision: give `IngestArgs` and `SolveArgs` explicit
+  `#[command(name = "ingest")]` and `#[command(name = "solve")]` values.
+  Rationale: the loader derives the documented environment and file namespace
+  from Clap's command name, which otherwise defaults to the Cargo package name.
+  The documented names are the public contract, and the shipped diagnostic
+  already told users to set them. The undocumented package-name spelling stops
+  working; no test, script, or documentation used it. Date/Author: 2026-12-05 /
+  plan author.
+- D6. Decision: run the red loader tests on 0.12.0 rather than 0.6.0.
+  Rationale: the injected `MapEnv`/`_with_env` API was introduced after 0.6.0;
+  the production code must compile against the target release before the
+  contract test can run. The red result still isolates the namespace defect
+  because the argument structs were unchanged. Date/Author: 2026-12-05 / plan
+  author.
 
 ## Outcomes & retrospective
 
-Pending. At completion this section will summarise the resolved
+Pending. At completion this section will summarize the resolved
 environment-name finding, the before/after dependency graph, the applied and
 inapplicable migration-guide sections, gate results, and the
 baseline-versus-migrated test inventory.
@@ -366,7 +408,7 @@ environment entries, and CLI arguments.
 ### Axioms (trusted, not verified here)
 
 - `AXIOM-ORTHO-DERIVE`: the `OrthoConfig` derive generates the schema, prefix
-  normalisation, environment provider, and layer merge described by the v0.12.0
+  normalization, environment provider, and layer merge described by the v0.12.0
   user's guide. Verified only through its observable boundary.
 - `AXIOM-CLAP-NAME`: Clap's `CommandFactory::command().get_name()` is the
   loader's subcommand-name source. This axiom is itself probed in `EP-M0`

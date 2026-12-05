@@ -180,6 +180,7 @@ enum Command {
 /// CLI arguments for the `ingest` subcommand.
 #[derive(Debug, Clone, Parser, Deserialize, Serialize, OrthoConfig, Default)]
 #[command(
+    name = "ingest",
     long_about = "Define the artefact inputs for ingestion. Paths can come \
                  from CLI flags, configuration files, or environment \
                  variables.",
