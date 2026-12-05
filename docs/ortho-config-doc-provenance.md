@@ -42,33 +42,47 @@ sha256sum docs/ortho-config-users-guide.md \
 
 ## Retained historical guide
 
-The v0.6-era users' guide previously occupied
+The previously imported users' guide occupied
 `docs/ortho-config-users-guide.md`. It was moved to
 `docs/ortho-config-v0-6-0-users-guide.md` before the v0.12.0 copy replaced it,
 so the historical guide remains available without masquerading as current
 documentation.
+
+Treat the retained copy as a historical snapshot, not as a v0.6.0 contract. Its
+examples name `ortho_config = "0.6.0"`, but its prose had already absorbed
+later changes: it describes the `serde-saphyr` YAML 1.2 provider, which the
+v0.9.0 release introduced. Read the retained guide for historical context and
+follow the imported v0.12.0 users' guide for current behaviour.
 
 ## Relative link mapping
 
 The imported documents keep their original relative links. Resolve them as
 follows.
 
-| Link target in the imported document | Resolves to                                                |
-| ------------------------------------ | ---------------------------------------------------------- |
-| `users-guide.md`                     | `docs/ortho-config-users-guide.md`                         |
-| `v0-7-0-migration-guide.md`          | `docs/ortho-config-v0-7-0-migration-guide.md`              |
-| `v0-9-0-migration-guide.md`          | `docs/ortho-config-v0-9-0-migration-guide.md`              |
-| `v0-10-0-migration-guide.md`         | `docs/ortho-config-v0-10-0-migration-guide.md`             |
-| `v0-11-0-migration-guide.md`         | `docs/ortho-config-v0-11-0-migration-guide.md`             |
-| `v0-12-0-migration-guide.md`         | `docs/ortho-config-v0-12-0-migration-guide.md`             |
-| `developers-guide.md`                | Upstream `docs/developers-guide.md`; not imported          |
-| `cargo-orthohelp-api-guide.md`       | Upstream `docs/cargo-orthohelp-api-guide.md`; not imported |
-| `cargo-orthohelp-design.md`          | Upstream `docs/cargo-orthohelp-design.md`; not imported    |
-| `adrs/*.md`                          | Upstream `docs/adrs/`; not imported                        |
-| `../CHANGELOG.md`                    | Upstream `CHANGELOG.md`                                    |
-| `../README.md`                       | Upstream `README.md`                                       |
-| `../ortho_l10n/README.md`            | Upstream `ortho_l10n/README.md`                            |
-| `../examples/hello_world/`           | Upstream `examples/hello_world/`                           |
+| Link target in the imported document | Resolves to                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `users-guide.md`                     | `docs/ortho-config-users-guide.md`                                           |
+| `v0-7-0-migration-guide.md`          | `docs/ortho-config-v0-7-0-migration-guide.md`                                |
+| `v0-9-0-migration-guide.md`          | `docs/ortho-config-v0-9-0-migration-guide.md`                                |
+| `v0-10-0-migration-guide.md`         | `docs/ortho-config-v0-10-0-migration-guide.md`                               |
+| `v0-11-0-migration-guide.md`         | `docs/ortho-config-v0-11-0-migration-guide.md`                               |
+| `v0-12-0-migration-guide.md`         | `docs/ortho-config-v0-12-0-migration-guide.md`                               |
+| `developers-guide.md`                | Upstream OrthoConfig `docs/developers-guide.md`; not this repository's guide |
+| `cargo-orthohelp-api-guide.md`       | Upstream `docs/cargo-orthohelp-api-guide.md`; not imported                   |
+| `cargo-orthohelp-design.md`          | Upstream `docs/cargo-orthohelp-design.md`; not imported                      |
+| `adrs/*.md`                          | Upstream `docs/adrs/`; not imported                                          |
+| `../CHANGELOG.md`                    | Upstream `CHANGELOG.md`                                                      |
+| `../README.md`                       | Upstream `README.md`                                                         |
+| `../ortho_l10n/README.md`            | Upstream `ortho_l10n/README.md`                                              |
+| `../examples/hello_world/`           | Upstream `examples/hello_world/`                                             |
+
+Because this repository also has its own `docs/users-guide.md` and
+`docs/developers-guide.md`, a bare link must be read through this table rather
+than resolved against the destination directory. In an imported document,
+`users-guide.md` means `docs/ortho-config-users-guide.md`, the imported
+OrthoConfig guide, not this repository's own user's guide. Likewise,
+`developers-guide.md` means the upstream OrthoConfig developers' guide, not
+this repository's `docs/developers-guide.md`.
 
 The repository has no link-checking gate that requires these targets to exist
 locally. They are recorded here so a reader can find the authoritative copy

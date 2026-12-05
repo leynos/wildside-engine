@@ -373,9 +373,11 @@ environment entries, and CLI arguments.
   because the documented environment contract depends on it.
 - `AXIOM-FS`: the host filesystem honours ordinary `create`/`read` semantics
   in temporary directories.
-- `AXIOM-NO-HOST-CONFIG`: tests clear `HOME`, `XDG_CONFIG_HOME`, and
-  `XDG_CONFIG_DIRS` (or inject an empty `MapEnv`) so a developer's real
-  configuration cannot affect results.
+- `AXIOM-NO-HOST-CONFIG`: every injected test sets `HOME`,
+  `XDG_CONFIG_HOME`, and `XDG_CONFIG_DIRS` to paths inside its temporary
+  workspace, so a developer's real configuration cannot affect results. An empty
+  `MapEnv` alone is insufficient: subcommand discovery falls back to
+  `/etc/xdg` when `XDG_CONFIG_DIRS` is unset.
 
 ### Methods per obligation
 
