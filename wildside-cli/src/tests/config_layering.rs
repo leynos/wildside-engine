@@ -32,6 +32,26 @@ fn isolated_environment(root: &Utf8Path) -> MapEnv {
         .with_var("XDG_CONFIG_DIRS", root.as_str())
 }
 
+/// Merge a subcommand through the real loader and assert whether the injected
+/// environment name populated `is_set`.
+fn assert_environment_name_contract<T>(
+    variable: &str,
+    should_read: bool,
+    environment: MapEnv,
+    is_set: impl FnOnce(&T) -> bool,
+) -> Result<(), CliError>
+where
+    T: SubcmdConfigMerge + serde::Serialize + Default + ortho_config::RequiredConfigSchema,
+{
+    let merged = T::default().load_and_merge_with_env(Arc::new(environment))?;
+    assert_eq!(
+        is_set(&merged),
+        should_read,
+        "environment name {variable} should be read={should_read}"
+    );
+    Ok(())
+}
+
 #[rstest]
 #[case::file_only(false, false)]
 #[case::environment_over_file(true, false)]
@@ -86,44 +106,52 @@ fn solve_layers_file_environment_and_cli(
     Ok(())
 }
 
-#[rstest]
-#[case::documented("WILDSIDE_CMDS_SOLVE_REQUEST_PATH", true)]
-#[case::package_name_control("WILDSIDE_CMDS_WILDSIDE_CLI_REQUEST_PATH", false)]
-fn solve_reads_documented_environment_names(
-    #[case] variable: &str,
-    #[case] should_read: bool,
-) -> Result<(), CliError> {
-    let (_dir, root) = workspace();
-    let request = root.join("request.json");
-    let environment = isolated_environment(&root).with_var(variable, request.as_str());
-
-    let merged = SolveArgs::default().load_and_merge_with_env(Arc::new(environment))?;
-    assert_eq!(
-        merged.request_path.is_some(),
-        should_read,
-        "environment name {variable} should be read={should_read}"
-    );
-    Ok(())
+/// Which subcommand's environment namespace a case probes.
+#[derive(Debug, Clone, Copy)]
+enum EnvironmentProbe {
+    Solve,
+    Ingest,
 }
 
 #[rstest]
-#[case::documented("WILDSIDE_CMDS_INGEST_OSM_PBF", true)]
-#[case::package_name_control("WILDSIDE_CMDS_WILDSIDE_CLI_OSM_PBF", false)]
-fn ingest_reads_documented_environment_names(
+#[case::solve_documented(EnvironmentProbe::Solve, "WILDSIDE_CMDS_SOLVE_REQUEST_PATH", true)]
+#[case::solve_package_name_control(
+    EnvironmentProbe::Solve,
+    "WILDSIDE_CMDS_WILDSIDE_CLI_REQUEST_PATH",
+    false
+)]
+#[case::ingest_documented(EnvironmentProbe::Ingest, "WILDSIDE_CMDS_INGEST_OSM_PBF", true)]
+#[case::ingest_package_name_control(
+    EnvironmentProbe::Ingest,
+    "WILDSIDE_CMDS_WILDSIDE_CLI_OSM_PBF",
+    false
+)]
+fn subcommands_read_documented_environment_names(
+    #[case] probe: EnvironmentProbe,
     #[case] variable: &str,
     #[case] should_read: bool,
 ) -> Result<(), CliError> {
     let (_dir, root) = workspace();
-    let osm_pbf = root.join("planet.osm.pbf");
-    let environment = isolated_environment(&root).with_var(variable, osm_pbf.as_str());
-
-    let merged = IngestArgs::default().load_and_merge_with_env(Arc::new(environment))?;
-    assert_eq!(
-        merged.osm_pbf.is_some(),
-        should_read,
-        "environment name {variable} should be read={should_read}"
-    );
-    Ok(())
+    match probe {
+        EnvironmentProbe::Solve => {
+            let request = root.join("request.json");
+            assert_environment_name_contract::<SolveArgs>(
+                variable,
+                should_read,
+                isolated_environment(&root).with_var(variable, request.as_str()),
+                |merged| merged.request_path.is_some(),
+            )
+        }
+        EnvironmentProbe::Ingest => {
+            let osm_pbf = root.join("planet.osm.pbf");
+            assert_environment_name_contract::<IngestArgs>(
+                variable,
+                should_read,
+                isolated_environment(&root).with_var(variable, osm_pbf.as_str()),
+                |merged| merged.osm_pbf.is_some(),
+            )
+        }
+    }
 }
 
 #[rstest]

@@ -63,20 +63,30 @@ fn assert_failed(output: &Output) {
     );
 }
 
-#[test]
-fn missing_request_reports_documented_hint() {
+/// Run `wildside` with `arguments` and assert the missing-setting diagnostic
+/// names both the setting and its documented environment variable.
+fn assert_missing_setting(arguments: &[&str], setting: &str, environment: &str) {
     let (_dir, mut command) = isolated_command();
-    let output = run(command.arg("solve"));
+    let output = run(command.args(arguments));
 
     assert_failed(&output);
     let message = stderr(&output);
     assert!(
-        message.contains("missing request"),
-        "stderr should name the missing setting, got: {message}"
+        message.contains(setting),
+        "stderr should name the missing setting {setting}, got: {message}"
     );
     assert!(
-        message.contains("WILDSIDE_CMDS_SOLVE_REQUEST_PATH"),
-        "stderr should advertise the documented environment variable, got: {message}"
+        message.contains(environment),
+        "stderr should advertise {environment}, got: {message}"
+    );
+}
+
+#[test]
+fn missing_request_reports_documented_hint() {
+    assert_missing_setting(
+        &["solve"],
+        "missing request",
+        "WILDSIDE_CMDS_SOLVE_REQUEST_PATH",
     );
 }
 
@@ -173,17 +183,9 @@ fn ingest_reads_documented_environment_variables() {
 #[cfg(feature = "store-sqlite")]
 #[test]
 fn ingest_without_configuration_reports_documented_hint() {
-    let (_dir, mut command) = isolated_command();
-    let output = run(command.arg("ingest"));
-
-    assert_failed(&output);
-    let message = stderr(&output);
-    assert!(
-        message.contains("missing osm-pbf"),
-        "stderr should name the first missing setting, got: {message}"
-    );
-    assert!(
-        message.contains("WILDSIDE_CMDS_INGEST_OSM_PBF"),
-        "stderr should advertise the documented environment variable, got: {message}"
+    assert_missing_setting(
+        &["ingest"],
+        "missing osm-pbf",
+        "WILDSIDE_CMDS_INGEST_OSM_PBF",
     );
 }
