@@ -323,10 +323,24 @@ document.
 
 ## Outcomes & retrospective
 
-Pending. At completion this section will summarize the resolved
-environment-name finding, the before/after dependency graph, the applied and
-inapplicable migration-guide sections, gate results, and the
-baseline-versus-migrated test inventory.
+The migration resolved to the published `ortho_config 0.12.0`,
+`ortho_config_macros 0.12.0`, and `ortho_l10n 0.12.0` graph with the same
+default features (`serde_json`, `toml`). Production code compiled unchanged
+apart from the explicit `#[command(name = ...)]` values that restore the
+documented subcommand namespace. The shipped 0.6.0 build had read the Cargo
+package name (`WILDSIDE_CMDS_WILDSIDE_CLI_*`); the red test confirmed it and
+the fix makes `WILDSIDE_CMDS_INGEST_*`, `WILDSIDE_CMDS_SOLVE_*`,
+`[cmds.ingest]`, and `[cmds.solve]` work as documented.
+
+The suite grew from 400 tests at the baseline to 418 under default features: 12
+loader-boundary cases and 6 child-process cases. The red run failed 11 of 18
+new tests before the namespace fix; the green run passed 18 of 18. Core gates
+and the hosted eight-entry feature matrix passed. The v0.12.0 documentation was
+imported with matching SHA-256 values, a navigation index, and a recorded link
+mapping; the migration-guide applicability matrix is in PR #277. Two local
+property-test timeouts were environmental and were resolved by retrying under
+lower load and by the hosted matrix, not by weakening the nextest timeout
+policy. Delivery is PR #277; merging is the remaining lifecycle step.
 
 ## Context and orientation
 
@@ -768,3 +782,8 @@ Baseline evidence (captured before edits):
 - 2026-12-05: Initial draft created from the issue text, repository
   reconnaissance, and the upstream v0.12.0 migration guides. Baseline counts
   and the environment-name probe result are pending.
+- 2026-12-06: Recorded the core gate evidence, the hosted eight-entry matrix
+  success, the local load-induced timeouts and their isolation evidence, the
+  CodeScene duplication repair, and the completed outcomes. Corrected the
+  verification bullets to match the tests actually written. Assessments and
+  merge remain.
