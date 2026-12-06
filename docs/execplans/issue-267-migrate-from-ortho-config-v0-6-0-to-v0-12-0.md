@@ -199,7 +199,22 @@ document.
   `#[command(name = ...)]`, the same run reported 18 passed, 0 failed. Logs:
   `/tmp/red12-config-tests-issue-267.out` and
   `/tmp/green-config-tests-issue-267.out`.
-- [ ] `EP-M4` documentation updates, full gate matrix, CodeRabbit, PR, merge.
+- [x] (2026-12-06) Core commit gates at `4d0128a` are green:
+  `make check-fmt`, `make lint`, `make test` (418 tests, 418 passed, 0 skipped),
+  `make test-benches` (3/3), `make markdownlint`, `make nixie`, and
+  `make test-workflow-contracts` (54 passed). Logs:
+  `/tmp/gate2-*-issue-267.out`.
+- [x] (2026-12-06) Local feature matrix: `explicit-defaults` 418/418 and
+  `no-default-features` 401/401 passed. The `all-features` run was 414/418
+  because four untouched `wildside-solver-vrp::property_tests` cases hit the 60
+  s nextest timeout at host load 105; the same cases pass in isolation in 20.8
+  s and 23.2 s. Hosted CI then ran the identical eight-entry matrix and all
+  eight jobs passed, so the local timeouts are recorded as environmental rather
+  than as gate failures.
+- [x] (2026-12-06) CodeRabbit CLI review of the functional milestone reported
+  five minor findings; all were addressed in `0d8bd51`, and the dispositions
+  were posted on PR #277.
+- [ ] `EP-M4` readiness assessments, formal review, and merge.
 
 ## Surprises & discoveries
 
@@ -235,6 +250,22 @@ document.
   case failing because it was not; log `/tmp/red12-config-tests-issue-267.out`.
   Impact: confirms the namespace defect and justifies the explicit
   `#[command(name = ...)]`.
+- Observation: the first full `make test` at `d524a92` timed out two untouched
+  `wildside-solver-vrp::property_tests` cases at the 60 s nextest timeout while
+  host load averaged 82. In isolation the same cases pass in 20.8 s and 23.2 s,
+  and a retry at load 25 passed 418/418. Evidence:
+  `/tmp/focused-property-issue-267.out` and `/tmp/gate2-test-issue-267.out`.
+  Impact: the first red was environmental; the timeout policy was not weakened,
+  and the retry supplies the gate evidence.
+- Observation: CodeScene reported code duplication in both new test modules at
+  health 9.38. Extracting shared assertion helpers and folding the two
+  environment probes into one parameterized test restored 10.00 for both.
+  Evidence: `cs check` on the two files and `cs delta 1fdc55e 4d0128a`.
+- Observation: hosted CI run 47587150836 at head `0d8bd51` passed the build and
+  all eight feature-matrix jobs, with CodeScene and Gecko green. Evidence:
+  `/tmp/wildside-pr277-monitor.4lvwZ7m8/run.json` and the PR checks. Impact:
+  this supersedes the load-induced local `all-features` timeouts as matrix
+  evidence.
 
 ## Decision log
 
@@ -274,6 +305,20 @@ document.
   the production code must compile against the target release before the
   contract test can run. The red result still isolates the namespace defect
   because the argument structs were unchanged. Date/Author: 2026-12-05 / plan
+  author.
+- D7. Decision: retry the full test gate under lower host load rather than
+  raising or disabling the 60 s nextest slow-timeout. Rationale: the timed-out
+  crate is untouched by the candidate, its cases pass well inside the limit in
+  isolation, and weakening the gate would hide real regressions. Date/Author:
+  2026-12-06 / plan author.
+- D8. Decision: extract shared test helpers instead of suppressing the
+  CodeScene duplication rule. Rationale: the duplication was real, and the
+  helpers keep the assertions in one place. Date/Author: 2026-12-06 / plan
+  author.
+- D9. Decision: treat the hosted eight-entry matrix as the authoritative
+  feature evidence when local runs time out under host load. Rationale: the
+  hosted jobs run the same commands on unloaded runners; the local timeouts
+  occur only in an untouched solver crate. Date/Author: 2026-12-06 / plan
   author.
 
 ## Outcomes & retrospective
@@ -427,10 +472,11 @@ environment entries, and CLI arguments.
   Method: parameterized `rstest` cases over a four-layer truth table, using
   `SolveArgs::load_and_merge_with_env` with `MapEnv` and a temporary
   `.wildside.toml`. Rationale: finite, explicit combinations with distinct
-  semantics; no generated input space is needed. Domain: {no layer, file,
-  file+env, file+env+CLI} for at least one `solve` key and one `ingest` key.
-  Artefact: new test module under `wildside-cli/src/tests/` (compiled by
-  `mod tests`). Evidence:
+  semantics; no generated input space is needed. Domain: {file only,
+  environment over file, CLI over file, CLI over environment} for a `solve`
+  key; the `ingest` environment name is covered by `INV-ENV-NAMES` on the same
+  shared loader path. Artefact: new test module under `wildside-cli/src/tests/`
+  (compiled by `mod tests`). Evidence:
   `cargo nextest run -p wildside-cli -E 'test(config_layering)'` fails before
   the migration only if the loader contract changed; after the migration it
   passes. Non-vacuity: each case asserts a distinct winning value and also
@@ -465,15 +511,18 @@ environment entries, and CLI arguments.
   `wildside-cli/src/tests/unit.rs` (existing) and
   `wildside-cli/tests/config_cli.rs`. Evidence: stderr contains
   `missing osm-pbf (set --osm-pbf or WILDSIDE_CMDS_INGEST_OSM_PBF)`.
-  Non-vacuity: supplying the value changes the error to the next missing key,
-  proving the first key was actually observed.
+  Non-vacuity: supplying the OSM and Wikidata paths through the documented
+  variables moves the diagnostic from `missing osm-pbf` to source validation
+  for the supplied path, proving the first key was observed.
 - Obligation `INV-CLI-STREAMS`.
-  Method: child-process tests checking exit status and stream separation for
-  `--help` and a failure path. Rationale: the binary is the owning boundary.
-  Artefact: `wildside-cli/tests/config_cli.rs`. Evidence: `--help` exits 0 and
-  writes usage to stdout; missing configuration exits non-zero and writes to
-  stderr with empty stdout. Non-vacuity: both streams are asserted so a
-  panic-to-stdout regression is caught.
+  Method: child-process tests checking exit status and stream separation on a
+  configuration failure. Rationale: the binary is the owning boundary. Artefact:
+  `wildside-cli/tests/config_cli.rs`. Evidence: a configuration failure exits
+  1, writes nothing to stdout, and writes the diagnostic to stderr.
+  Non-vacuity: both streams are asserted so a panic-to-stdout regression is
+  caught. `--help` is not tested: `run()` maps Clap display requests like any
+  parse error and exits non-zero, a pre-existing behaviour outside this
+  migration.
 
 ### Formal verification decision
 
@@ -689,8 +738,16 @@ Baseline evidence (captured before edits):
   `ortho_config_macros 0.6.0`.
 - `build-limits-status`: capacity 4, healthy, `live_work` fault with automatic
   recovery pending; builds queue normally.
-- Baseline `make test`: recorded in the `Progress` section and the PR when the
-  background run completes.
+- Baseline `make test`: 400 passed, 0 skipped across 35 binaries; log
+  `/tmp/baseline-test-issue-267.out`.
+- Core gates at `4d0128a`: `/tmp/gate2-*-issue-267.out`.
+- Red/green contract tests: `/tmp/red12-config-tests-issue-267.out` and
+  `/tmp/green-config-tests-issue-267.out`.
+- Isolated property tests: `/tmp/focused-property-issue-267.out`.
+- Local matrix: `/tmp/matrix-*-issue-267.out` (two green, `all-features`
+  timeouts at host load 105).
+- Hosted CI at `0d8bd51`: run 47587150836, all jobs green; observation bundle
+  `/tmp/wildside-pr277-monitor.4lvwZ7m8/`.
 
 ## Interfaces and dependencies
 
