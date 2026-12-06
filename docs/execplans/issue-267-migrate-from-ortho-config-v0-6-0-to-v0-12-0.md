@@ -306,7 +306,7 @@ The application loads OrthoConfig as a subcommand merge, not as a root
 configuration. In v0.12.0 the subcommand loader reads `[cmds.<name>]` from
 discovered files (on Unix: `$HOME/.wildside.toml`, XDG
 `$XDG_CONFIG_HOME/wildside/config.toml` and
-`$XDG_CONFIG_DIRS/*/wildside/ config.toml`, then `./.wildside.toml`) and
+`$XDG_CONFIG_DIRS/*/wildside/config.toml`, then `./.wildside.toml`) and
 `<PREFIX>_CMDS_<NAME>_*` from the environment. The `<NAME>` comes from
 `<T as clap::CommandFactory>::command().get_name()`. The migration guide's
 derived-discovery sections (explicit selector fail-closed, Windows path

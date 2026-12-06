@@ -74,8 +74,10 @@ clear boundaries while allowing for atomic changes across crates when necessary.
     that both files exist and surfaces clear `MissingArgument` or
     `MissingSourceFile` errors. This keeps the UX stable while further pipeline
     work completes. The loader-boundary tests in
-    `wildside-cli/src/tests/config_layering.rs` pin this precedence order and
-    the documented environment names.
+    `wildside-cli/src/tests/config_layering.rs` pin the `solve` precedence
+    order and the documented environment names for both subcommands; the
+    loader path is shared, so the precedence evidence applies to `ingest` as
+    well.
 
   - (Planned) `score`: Triggers the batch computation of global popularity
     scores.

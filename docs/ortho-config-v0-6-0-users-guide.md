@@ -1,5 +1,10 @@
 # OrthoConfig user's guide
 
+> **Historical snapshot.** This guide predates the v0.12.0 migration. Its
+> examples still select `ortho_config = "0.6.0"`, while some prose reflects
+> later releases, such as the `serde-saphyr` YAML provider introduced in
+> v0.9.0. Use `ortho-config-users-guide.md` for current behaviour.
+
 `OrthoConfig` is a Rust library that unifies command‑line arguments,
 environment variables and configuration files into a single, strongly typed
 configuration struct. It is inspired by tools such as `esbuild` and is designed

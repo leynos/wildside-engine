@@ -6,6 +6,9 @@ links in those documents to their upstream targets. The imported files are
 copies, not repository-authored documentation; do not edit their prose, links,
 or table formatting.
 
+Start at the [OrthoConfig documentation index](ortho-config-documentation.md)
+for working local links to each imported document.
+
 ## Source identity
 
 - Repository: <https://github.com/leynos/ortho-config>
@@ -87,6 +90,16 @@ this repository's `docs/developers-guide.md`.
 The repository has no link-checking gate that requires these targets to exist
 locally. They are recorded here so a reader can find the authoritative copy
 without editing the imported text.
+
+## Known upstream documentation defects
+
+The imported text is left byte-for-byte identical to upstream. Record local
+corrections here instead of editing it.
+
+- `docs/v0-7-0-migration-guide.md` localizer example: `try_get_matches()`
+  consumes the `clap::Command`, but the error handler then borrows `command`. A
+  compiling adaptation uses `try_get_matches_from_mut(...)`, or keeps a clone
+  for the error path.
 
 ## Updating the import
 
