@@ -13,6 +13,13 @@ use rstest::rstest;
 use std::sync::Arc;
 use tempfile::TempDir;
 
+/// Which subcommand contract a case probes.
+#[derive(Debug, Clone, Copy)]
+enum SubcommandProbe {
+    Solve,
+    Ingest,
+}
+
 /// Create a temporary workspace and return its UTF-8 path plus the guard that
 /// keeps the directory alive.
 fn workspace() -> (TempDir, Utf8PathBuf) {
@@ -30,6 +37,79 @@ fn isolated_environment(root: &Utf8Path) -> MapEnv {
         .with_var("HOME", root.as_str())
         .with_var("XDG_CONFIG_HOME", root.as_str())
         .with_var("XDG_CONFIG_DIRS", root.as_str())
+}
+
+fn write_config(root: &Utf8Path, body: &str) {
+    write_utf8(&root.join(".wildside.toml"), body);
+}
+
+/// The values one layer case supplies and which of the optional layers exist.
+struct LayerValues {
+    file: Utf8PathBuf,
+    extra: Utf8PathBuf,
+    environment: Utf8PathBuf,
+    cli: Utf8PathBuf,
+    environment_present: bool,
+    cli_present: bool,
+}
+
+impl LayerValues {
+    fn new(root: &Utf8Path, environment_present: bool, cli_present: bool) -> Self {
+        Self {
+            file: root.join("file-value"),
+            extra: root.join("file-extra"),
+            environment: root.join("environment-value"),
+            cli: root.join("cli-value"),
+            environment_present,
+            cli_present,
+        }
+    }
+
+    /// Return the highest-precedence supplied layer.
+    fn expected(&self) -> &Utf8Path {
+        if self.cli_present {
+            self.cli.as_path()
+        } else if self.environment_present {
+            self.environment.as_path()
+        } else {
+            self.file.as_path()
+        }
+    }
+}
+
+/// Build the isolated environment, optionally adding the documented variable.
+fn environment_with(root: &Utf8Path, variable: &str, value: &Utf8Path, present: bool) -> MapEnv {
+    let environment = isolated_environment(root);
+    if present {
+        environment.with_var(variable, value.as_str())
+    } else {
+        environment
+    }
+}
+
+/// Assert a merged subcommand's primary and lower-layer fields.
+struct LayerAssertion<'a> {
+    actual: Option<&'a Utf8Path>,
+    extra: Option<&'a Utf8Path>,
+    layers: &'a LayerValues,
+    label: &'a str,
+}
+
+impl LayerAssertion<'_> {
+    fn check(&self) {
+        assert_eq!(
+            self.actual,
+            Some(self.layers.expected()),
+            "{} field should follow defaults < file < environment < CLI",
+            self.label
+        );
+        assert_eq!(
+            self.extra,
+            Some(self.layers.extra.as_path()),
+            "{} should retain the lower-layer extra field",
+            self.label
+        );
+    }
 }
 
 /// Merge a subcommand through the real loader and assert whether the injected
@@ -53,87 +133,101 @@ where
 }
 
 #[rstest]
-#[case::file_only(false, false)]
-#[case::environment_over_file(true, false)]
-#[case::cli_over_file(false, true)]
-#[case::cli_over_environment(true, true)]
-fn solve_layers_file_environment_and_cli(
+#[case::solve_file_only(SubcommandProbe::Solve, false, false)]
+#[case::solve_environment_over_file(SubcommandProbe::Solve, true, false)]
+#[case::solve_cli_over_file(SubcommandProbe::Solve, false, true)]
+#[case::solve_cli_over_environment(SubcommandProbe::Solve, true, true)]
+#[case::ingest_file_only(SubcommandProbe::Ingest, false, false)]
+#[case::ingest_environment_over_file(SubcommandProbe::Ingest, true, false)]
+#[case::ingest_cli_over_file(SubcommandProbe::Ingest, false, true)]
+#[case::ingest_cli_over_environment(SubcommandProbe::Ingest, true, true)]
+fn subcommand_layers_file_environment_and_cli(
+    #[case] probe: SubcommandProbe,
     #[case] environment_present: bool,
     #[case] cli_present: bool,
 ) -> Result<(), CliError> {
     let (_dir, root) = workspace();
-    let file_request = root.join("file-request.json");
-    let file_artefacts = root.join("file-artefacts");
-    let environment_request = root.join("environment-request.json");
-    let cli_request = root.join("cli-request.json");
-    write_utf8(
-        &root.join(".wildside.toml"),
-        format!(
-            "[cmds.solve]\nrequest_path = {file_request:?}\nartefacts_dir = {file_artefacts:?}\n"
-        ),
-    );
-
-    let mut environment = isolated_environment(&root);
-    if environment_present {
-        environment = environment.with_var(
-            "WILDSIDE_CMDS_SOLVE_REQUEST_PATH",
-            environment_request.as_str(),
-        );
+    let layers = LayerValues::new(&root, environment_present, cli_present);
+    match probe {
+        SubcommandProbe::Solve => {
+            write_config(
+                &root,
+                &format!(
+                    "[cmds.solve]\nrequest_path = {:?}\nartefacts_dir = {:?}\n",
+                    layers.file, layers.extra
+                ),
+            );
+            let environment = environment_with(
+                &root,
+                "WILDSIDE_CMDS_SOLVE_REQUEST_PATH",
+                &layers.environment,
+                layers.environment_present,
+            );
+            let cli = SolveArgs {
+                request_path: layers.cli_present.then(|| layers.cli.clone()),
+                ..SolveArgs::default()
+            };
+            let merged = cli.load_and_merge_with_env(Arc::new(environment))?;
+            LayerAssertion {
+                actual: merged.request_path.as_deref(),
+                extra: merged.artefacts_dir.as_deref(),
+                layers: &layers,
+                label: "solve",
+            }
+            .check();
+        }
+        SubcommandProbe::Ingest => {
+            write_config(
+                &root,
+                &format!(
+                    "[cmds.ingest]\nosm_pbf = {:?}\noutput_dir = {:?}\n",
+                    layers.file, layers.extra
+                ),
+            );
+            let environment = environment_with(
+                &root,
+                "WILDSIDE_CMDS_INGEST_OSM_PBF",
+                &layers.environment,
+                layers.environment_present,
+            );
+            let cli = IngestArgs {
+                osm_pbf: layers.cli_present.then(|| layers.cli.clone()),
+                ..IngestArgs::default()
+            };
+            let merged = cli.load_and_merge_with_env(Arc::new(environment))?;
+            LayerAssertion {
+                actual: merged.osm_pbf.as_deref(),
+                extra: merged.output_dir.as_deref(),
+                layers: &layers,
+                label: "ingest",
+            }
+            .check();
+        }
     }
-    let cli = SolveArgs {
-        request_path: cli_present.then(|| cli_request.clone()),
-        ..SolveArgs::default()
-    };
-
-    let merged = cli.load_and_merge_with_env(Arc::new(environment))?;
-    let expected = if cli_present {
-        &cli_request
-    } else if environment_present {
-        &environment_request
-    } else {
-        &file_request
-    };
-    assert_eq!(
-        merged.request_path.as_deref(),
-        Some(expected.as_path()),
-        "request_path should follow defaults < file < environment < CLI"
-    );
-    assert_eq!(
-        merged.artefacts_dir.as_deref(),
-        Some(file_artefacts.as_path()),
-        "a lower layer should still supply a key no higher layer overrides"
-    );
     Ok(())
 }
 
-/// Which subcommand's environment namespace a case probes.
-#[derive(Debug, Clone, Copy)]
-enum EnvironmentProbe {
-    Solve,
-    Ingest,
-}
-
 #[rstest]
-#[case::solve_documented(EnvironmentProbe::Solve, "WILDSIDE_CMDS_SOLVE_REQUEST_PATH", true)]
+#[case::solve_documented(SubcommandProbe::Solve, "WILDSIDE_CMDS_SOLVE_REQUEST_PATH", true)]
 #[case::solve_package_name_control(
-    EnvironmentProbe::Solve,
+    SubcommandProbe::Solve,
     "WILDSIDE_CMDS_WILDSIDE_CLI_REQUEST_PATH",
     false
 )]
-#[case::ingest_documented(EnvironmentProbe::Ingest, "WILDSIDE_CMDS_INGEST_OSM_PBF", true)]
+#[case::ingest_documented(SubcommandProbe::Ingest, "WILDSIDE_CMDS_INGEST_OSM_PBF", true)]
 #[case::ingest_package_name_control(
-    EnvironmentProbe::Ingest,
+    SubcommandProbe::Ingest,
     "WILDSIDE_CMDS_WILDSIDE_CLI_OSM_PBF",
     false
 )]
 fn subcommands_read_documented_environment_names(
-    #[case] probe: EnvironmentProbe,
+    #[case] probe: SubcommandProbe,
     #[case] variable: &str,
     #[case] should_read: bool,
 ) -> Result<(), CliError> {
     let (_dir, root) = workspace();
     match probe {
-        EnvironmentProbe::Solve => {
+        SubcommandProbe::Solve => {
             let request = root.join("request.json");
             assert_environment_name_contract::<SolveArgs>(
                 variable,
@@ -142,7 +236,7 @@ fn subcommands_read_documented_environment_names(
                 |merged| merged.request_path.is_some(),
             )
         }
-        EnvironmentProbe::Ingest => {
+        SubcommandProbe::Ingest => {
             let osm_pbf = root.join("planet.osm.pbf");
             assert_environment_name_contract::<IngestArgs>(
                 variable,
@@ -155,42 +249,97 @@ fn subcommands_read_documented_environment_names(
 }
 
 #[rstest]
-fn solve_reads_only_its_own_file_section() -> Result<(), CliError> {
+#[case::solve_own_section(SubcommandProbe::Solve, true)]
+#[case::solve_foreign_section_only(SubcommandProbe::Solve, false)]
+#[case::ingest_own_section(SubcommandProbe::Ingest, true)]
+#[case::ingest_foreign_section_only(SubcommandProbe::Ingest, false)]
+fn subcommand_reads_only_its_own_file_section(
+    #[case] probe: SubcommandProbe,
+    #[case] own_section_present: bool,
+) -> Result<(), CliError> {
     let (_dir, root) = workspace();
-    let solve_request = root.join("solve-request.json");
-    let other_request = root.join("other-request.json");
-    write_utf8(
-        &root.join(".wildside.toml"),
-        format!(
-            "[cmds.other]\nrequest_path = {other_request:?}\n\
-             [cmds.solve]\nrequest_path = {solve_request:?}\n"
-        ),
-    );
+    let own_value = root.join("own-value");
+    let foreign_value = root.join("foreign-value");
+    let (own_name, own_field, foreign_name, foreign_field) = match probe {
+        SubcommandProbe::Solve => ("solve", "request_path", "ingest", "osm_pbf"),
+        SubcommandProbe::Ingest => ("ingest", "osm_pbf", "solve", "request_path"),
+    };
+    let mut body = String::new();
+    if own_section_present {
+        body.push_str(&format!("[cmds.{own_name}]\n{own_field} = {own_value:?}\n"));
+    }
+    body.push_str(&format!(
+        "[cmds.{foreign_name}]\n{foreign_field} = {foreign_value:?}\n"
+    ));
+    write_config(&root, &body);
 
-    let merged =
-        SolveArgs::default().load_and_merge_with_env(Arc::new(isolated_environment(&root)))?;
-    assert_eq!(
-        merged.request_path.as_deref(),
-        Some(solve_request.as_path()),
-        "the solve section should supply request_path and the foreign section should not"
-    );
+    match probe {
+        SubcommandProbe::Solve => {
+            let merged = SolveArgs::default()
+                .load_and_merge_with_env(Arc::new(isolated_environment(&root)))?;
+            if own_section_present {
+                assert_eq!(
+                    merged.request_path.as_deref(),
+                    Some(own_value.as_path()),
+                    "the solve section should supply request_path"
+                );
+            } else {
+                assert!(
+                    merged.request_path.is_none(),
+                    "a foreign [cmds.ingest] section must not populate solve"
+                );
+            }
+        }
+        SubcommandProbe::Ingest => {
+            let merged = IngestArgs::default()
+                .load_and_merge_with_env(Arc::new(isolated_environment(&root)))?;
+            if own_section_present {
+                assert_eq!(
+                    merged.osm_pbf.as_deref(),
+                    Some(own_value.as_path()),
+                    "the ingest section should supply osm_pbf"
+                );
+            } else {
+                assert!(
+                    merged.osm_pbf.is_none(),
+                    "a foreign [cmds.solve] section must not populate ingest"
+                );
+            }
+        }
+    }
     Ok(())
 }
 
 #[rstest]
-fn solve_ignores_foreign_file_sections() -> Result<(), CliError> {
+fn later_file_candidate_overrides_earlier_candidate() -> Result<(), CliError> {
     let (_dir, root) = workspace();
-    let other_request = root.join("other-request.json");
+    let home = root.join("home");
+    let project = root.join("project");
+    let xdg = root.join("xdg");
+    for directory in [&home, &project, &xdg] {
+        wildside_fs::create_dir_all(directory).expect("create configuration directory");
+    }
+    let home_value = root.join("home-request.json");
+    let project_value = root.join("project-request.json");
     write_utf8(
-        &root.join(".wildside.toml"),
-        format!("[cmds.other]\nrequest_path = {other_request:?}\n"),
+        &home.join(".wildside.toml"),
+        format!("[cmds.solve]\nrequest_path = {home_value:?}\n"),
     );
+    write_utf8(
+        &project.join(".wildside.toml"),
+        format!("[cmds.solve]\nrequest_path = {project_value:?}\n"),
+    );
+    let environment = MapEnv::new()
+        .with_current_dir(project.as_std_path())
+        .with_var("HOME", home.as_str())
+        .with_var("XDG_CONFIG_HOME", xdg.as_str())
+        .with_var("XDG_CONFIG_DIRS", xdg.as_str());
 
-    let merged =
-        SolveArgs::default().load_and_merge_with_env(Arc::new(isolated_environment(&root)))?;
-    assert!(
-        merged.request_path.is_none(),
-        "a foreign cmds section must not populate solve settings"
+    let merged = SolveArgs::default().load_and_merge_with_env(Arc::new(environment))?;
+    assert_eq!(
+        merged.request_path.as_deref(),
+        Some(project_value.as_path()),
+        "the later local candidate should override the earlier home candidate"
     );
     Ok(())
 }

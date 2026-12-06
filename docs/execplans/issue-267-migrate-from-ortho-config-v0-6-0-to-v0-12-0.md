@@ -188,11 +188,13 @@ document.
   `cargo metadata --locked` resolves `ortho_config 0.12.0`,
   `ortho_config_macros 0.12.0`, and `ortho_l10n 0.12.0`; the inverse tree shows
   `ortho_config v0.12.0` owned only by `wildside-cli`.
-- [x] (2026-12-05) `EP-M0` probe: source inspection showed Clap names a
-  `Parser` struct after the Cargo package; the red run then confirmed it at
-  runtime. The standalone 0.6.0 binary build was stopped by the background time
-  limit while queued, and the injected test API does not exist in 0.6.0, so the
-  red test ran on 0.12.0.
+- [x] (2026-12-05) `EP-M0` probe: source inspection of the 0.6.0 dependency
+  showed its subcommand loader derives the namespace from
+  `T::command().get_name()`, and Clap's derive names a `Parser` struct after
+  the Cargo package; the red run on 0.12.0 then confirmed the runtime effect
+  with the same argument structs. No 0.6.0 runtime probe exists: the standalone
+  binary build was stopped by the background time limit while queued, and the
+  injected test API does not exist in 0.6.0.
 - [x] (2026-12-05) `EP-M3` added the loader and binary contract tests. The red
   run on 0.12.0 reported 18 tests: 7 passed, 11 failed; the documented names
   were ignored and the package-name controls were read. After adding explicit
@@ -214,7 +216,13 @@ document.
 - [x] (2026-12-06) CodeRabbit CLI review of the functional milestone reported
   five minor findings; all were addressed in `0d8bd51`, and the dispositions
   were posted on PR #277.
-- [ ] `EP-M4` readiness assessments, formal review, and merge.
+- [x] (2026-12-06) CodeRabbit's completeness assessment asked for ingest
+  precedence and file-section coverage, binary success evidence, user-facing
+  migration guidance, the multi-file discovery model, the Windows home-rung
+  boundary, and a corrected 0.6.0 probe claim. The tests were expanded to 19
+  loader cases and 8 binary cases (27 total), the user guide gained a
+  configuration migration section, and the plan model claims were corrected.
+- [ ] `EP-M4` assessment confirmation, formal review, and merge.
 
 ## Surprises & discoveries
 
@@ -266,6 +274,11 @@ document.
   `/tmp/wildside-pr277-monitor.4lvwZ7m8/run.json` and the PR checks. Impact:
   this supersedes the load-induced local `all-features` timeouts as matrix
   evidence.
+- Observation: the subcommand loader does not stop at the first discovered
+  file. It merges the selected section from every existing candidate in order,
+  so a later project file overrides an earlier home file. Evidence: the pinned
+  upstream `load_from_files` and the new two-file test. Impact: the plan's
+  original discovery model was wrong and has been corrected.
 
 ## Decision log
 
@@ -327,20 +340,24 @@ The migration resolved to the published `ortho_config 0.12.0`,
 `ortho_config_macros 0.12.0`, and `ortho_l10n 0.12.0` graph with the same
 default features (`serde_json`, `toml`). Production code compiled unchanged
 apart from the explicit `#[command(name = ...)]` values that restore the
-documented subcommand namespace. The shipped 0.6.0 build had read the Cargo
-package name (`WILDSIDE_CMDS_WILDSIDE_CLI_*`); the red test confirmed it and
-the fix makes `WILDSIDE_CMDS_INGEST_*`, `WILDSIDE_CMDS_SOLVE_*`,
+documented subcommand namespace. Under 0.6.0 the loader resolved the namespace
+from Clap's package-name default (`WILDSIDE_CMDS_WILDSIDE_CLI_*`); the 0.12.0
+red test confirmed the same mechanism at runtime with the unchanged argument
+structs, and the fix makes `WILDSIDE_CMDS_INGEST_*`, `WILDSIDE_CMDS_SOLVE_*`,
 `[cmds.ingest]`, and `[cmds.solve]` work as documented.
 
-The suite grew from 400 tests at the baseline to 418 under default features: 12
-loader-boundary cases and 6 child-process cases. The red run failed 11 of 18
-new tests before the namespace fix; the green run passed 18 of 18. Core gates
-and the hosted eight-entry feature matrix passed. The v0.12.0 documentation was
-imported with matching SHA-256 values, a navigation index, and a recorded link
-mapping; the migration-guide applicability matrix is in PR #277. Two local
-property-test timeouts were environmental and were resolved by retrying under
-lower load and by the hosted matrix, not by weakening the nextest timeout
-policy. Delivery is PR #277; merging is the remaining lifecycle step.
+The suite grew from 400 tests at the baseline to 427 under default features: 19
+loader-boundary cases and 8 child-process cases. The original 18-test namespace
+suite failed 11 cases before the fix and passed 18 of 18 after it; the
+assessment-driven additions cover both subcommands' precedence and file
+sections, multi-file candidate order, binary success, and the valid-file
+control. Core gates and the hosted eight-entry feature matrix passed. The
+v0.12.0 documentation was imported with matching SHA-256 values, a navigation
+index, and a recorded link mapping; the migration-guide applicability matrix is
+in PR #277. Two local property-test timeouts were environmental and were
+resolved by retrying under lower load and by the hosted matrix, not by
+weakening the nextest timeout policy. Delivery is PR #277; merging is the
+remaining lifecycle step.
 
 ## Context and orientation
 
@@ -364,14 +381,20 @@ generated required-value schema.
 The application loads OrthoConfig as a subcommand merge, not as a root
 configuration. In v0.12.0 the subcommand loader reads `[cmds.<name>]` from
 discovered files (on Unix: `$HOME/.wildside.toml`, XDG
-`$XDG_CONFIG_HOME/wildside/config.toml` and
-`$XDG_CONFIG_DIRS/*/wildside/config.toml`, then `./.wildside.toml`) and
-`<PREFIX>_CMDS_<NAME>_*` from the environment. The `<NAME>` comes from
+`$XDG_CONFIG_HOME/wildside/config.toml`,
+`<each XDG_CONFIG_DIRS entry>/wildside/config.toml`, then `./.wildside.toml`)
+and `<PREFIX>_CMDS_<NAME>_*` from the environment. The `<NAME>` comes from
 `<T as clap::CommandFactory>::command().get_name()`. The migration guide's
 derived-discovery sections (explicit selector fail-closed, Windows path
 anchoring, `extends` depth) concern `ConfigDiscovery` used by `load()`; this
 application's subcommand loader has no `CONFIG_PATH` selector and no `extends`
 call site, so those sections are recorded as not applicable rather than tested.
+
+One Windows rule does reach the subcommand loader: v0.12.0 treats a non-absolute
+`HOME` or `USERPROFILE` as unset and advances to the next home rung, where
+v0.6.0 used the value as written. The workspace supports and tests Linux only,
+so this is recorded as a boundary to re-check if a Windows target is added, not
+exercised here.
 
 Gate commands: `make check-fmt`, `make lint`, `make test`, `make test-benches`,
 `make markdownlint`, `make spelling`, `make nixie`, and
@@ -439,11 +462,13 @@ then either derives defaults (`output_dir = "."`, artefact paths under
 `artefacts_dir`, `osrm_base_url` default) or reports the first missing required
 value in field order.
 
-File discovery for the subcommand loader is a fixed candidate list; the first
-existing parseable file contributes the `[cmds.<name>]` section. Environment
-names are the documented prefix/name/field concatenation. Preconditions:
-exactly one subcommand is parsed; each test supplies explicit file contents,
-environment entries, and CLI arguments.
+File discovery for the subcommand loader is a fixed candidate list. Every
+existing parseable candidate contributes its `[cmds.<name>]` section, in
+candidate order, so a later candidate overrides an earlier one; discovery does
+not stop at the first file. Environment names are the documented
+prefix/name/field concatenation. Preconditions: exactly one subcommand is
+parsed; each test supplies explicit file contents, environment entries, and CLI
+arguments.
 
 ### Invariants and lemmas
 
@@ -452,7 +477,10 @@ environment entries, and CLI arguments.
 - `INV-ENV-NAMES`: the loader reads exactly the documented environment names
   for each subcommand and field.
 - `INV-FILE-SECTIONS`: the loader reads `[cmds.ingest]` and `[cmds.solve]` from
-  the discovered file, and ignores unrelated sections.
+  the discovered file, and ignores the other subcommand's section.
+- `INV-MULTI-FILE-MERGE`: every existing parseable candidate contributes its
+  `[cmds.<name>]` section in candidate order, so a later candidate overrides an
+  earlier one.
 - `INV-NO-SILENT-FAILURE`: a malformed discovered file or invalid value yields
   `CliError::Configuration`; it never yields a defaulted value.
 - `INV-MISSING-ARG`: with no layer supplying a required key, conversion yields
@@ -484,17 +512,15 @@ environment entries, and CLI arguments.
 
 - Obligation `INV-LAYER-ORDER` / `L-ALL-OPTIONAL`.
   Method: parameterized `rstest` cases over a four-layer truth table, using
-  `SolveArgs::load_and_merge_with_env` with `MapEnv` and a temporary
-  `.wildside.toml`. Rationale: finite, explicit combinations with distinct
-  semantics; no generated input space is needed. Domain: {file only,
-  environment over file, CLI over file, CLI over environment} for a `solve`
-  key; the `ingest` environment name is covered by `INV-ENV-NAMES` on the same
-  shared loader path. Artefact: new test module under `wildside-cli/src/tests/`
-  (compiled by `mod tests`). Evidence:
-  `cargo nextest run -p wildside-cli -E 'test(config_layering)'` fails before
-  the migration only if the loader contract changed; after the migration it
-  passes. Non-vacuity: each case asserts a distinct winning value and also
-  asserts the losing values are absent, so a loader that ignores a layer fails.
+  `load_and_merge_with_env` with `MapEnv` and a temporary `.wildside.toml`.
+  Rationale: finite, explicit combinations with distinct semantics; no
+  generated input space is needed. Domain: {file only, environment over file,
+  CLI over file, CLI over environment} for both `solve` and `ingest`. Artefact:
+  new test module under `wildside-cli/src/tests/` (compiled by `mod tests`).
+  Evidence: `cargo nextest run -p wildside-cli -E 'test(config_layering)'`
+  fails if the loader contract changes; after the migration it passes.
+  Non-vacuity: each case asserts a distinct winning value and a non-overridden
+  lower-layer key, so a loader that ignores a layer fails.
 - Obligation `INV-ENV-NAMES`.
   Method: named tests that set the documented names and assert the merged
   value, plus a negative control using a deliberately wrong name
@@ -505,12 +531,19 @@ environment entries, and CLI arguments.
   loader that uses the package name. Non-vacuity: the negative control proves
   the test is not merely observing a default.
 - Obligation `INV-FILE-SECTIONS`.
-  Method: temp-directory test writing `[cmds.solve]` and an unrelated
-  `[cmds.other]` section; assert the solve key is read and the unrelated key is
+  Method: temp-directory test writing each subcommand's own section and the
+  other subcommand's section; assert the own key is read and the foreign key is
   ignored. Rationale: exact parser contract. Artefact: same test module.
-  Evidence: `SolveArgs::load_and_merge_with_env` with `MapEnv` whose
-  `current_dir` is the temp directory. Non-vacuity: also assert that removing
-  the solve section leaves the field unset.
+  Evidence: `load_and_merge_with_env` with `MapEnv` whose `current_dir` is the
+  temp directory. Non-vacuity: the foreign-only case asserts the field stays
+  unset.
+- Obligation `INV-MULTI-FILE-MERGE`.
+  Method: two discovered files in different candidate locations (home and the
+  project working directory) both supply a solve key; assert the later project
+  candidate wins. Rationale: the loader merges every parseable candidate rather
+  than stopping at the first. Artefact: same test module. Evidence: the
+  assertion fails if discovery stops at the home candidate. Non-vacuity: both
+  files exist and supply different values.
 - Obligation `INV-NO-SILENT-FAILURE`.
   Method: child-process integration test running the built binary with a
   malformed `.wildside.toml` in a temporary working directory. Rationale: the
@@ -529,12 +562,14 @@ environment entries, and CLI arguments.
   variables moves the diagnostic from `missing osm-pbf` to source validation
   for the supplied path, proving the first key was observed.
 - Obligation `INV-CLI-STREAMS`.
-  Method: child-process tests checking exit status and stream separation on a
-  configuration failure. Rationale: the binary is the owning boundary. Artefact:
-  `wildside-cli/tests/config_cli.rs`. Evidence: a configuration failure exits
-  1, writes nothing to stdout, and writes the diagnostic to stderr.
-  Non-vacuity: both streams are asserted so a panic-to-stdout regression is
-  caught. `--help` is not tested: `run()` maps Clap display requests like any
+  Method: child-process tests checking exit status and stream separation on
+  both a successful `ingest` (gated on `store-sqlite`) and configuration
+  failures. Rationale: the binary is the owning boundary. Artefact:
+  `wildside-cli/tests/config_cli.rs`. Evidence: ingest with valid fixtures
+  exits 0 with empty stdout and stderr; a configuration failure exits 1, writes
+  nothing to stdout, and writes the diagnostic to stderr. Non-vacuity: the
+  success case creates both artefacts, and the failure case asserts both
+  streams. `--help` is not tested: `run()` maps Clap display requests like any
   parse error and exits non-zero, a pre-existing behaviour outside this
   migration.
 

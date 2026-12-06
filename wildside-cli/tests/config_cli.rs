@@ -5,6 +5,8 @@
 //! never mutated. The assertions cover the documented environment names, the
 //! layering contract, and the exit-status and stream separation.
 
+#[cfg(feature = "store-sqlite")]
+use base64::{Engine as _, engine::general_purpose};
 use camino::{Utf8Path, Utf8PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
@@ -35,6 +37,50 @@ fn write_file(path: &Utf8Path, contents: &str) {
     parent
         .write(name.as_str(), contents.as_bytes())
         .expect("write configuration file");
+}
+
+#[cfg(feature = "store-sqlite")]
+fn write_bytes(path: &Utf8Path, contents: &[u8]) {
+    let (parent, name) = open_dir_and_file(path).expect("open temporary directory");
+    parent
+        .write(name.as_str(), contents)
+        .expect("write binary file");
+}
+
+#[cfg(feature = "store-sqlite")]
+fn read_text(path: &Utf8Path) -> String {
+    let (parent, name) = open_dir_and_file(path).expect("open fixture directory");
+    parent
+        .read_to_string(name.as_str())
+        .expect("read fixture file")
+}
+
+#[cfg(feature = "store-sqlite")]
+fn decode_pbf_fixture(root: &Utf8Path, stem: &str) -> Utf8PathBuf {
+    let fixture = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../wildside-data/tests/fixtures")
+        .join(format!("{stem}.osm.pbf.b64"));
+    let cleaned: String = read_text(&fixture)
+        .chars()
+        .filter(|character| !character.is_ascii_whitespace())
+        .collect();
+    let decoded = general_purpose::STANDARD
+        .decode(cleaned.as_bytes())
+        .expect("decode base64 PBF fixture");
+    let output = root.join(format!("{stem}.osm.pbf"));
+    write_bytes(&output, &decoded);
+    output
+}
+
+#[cfg(feature = "store-sqlite")]
+fn write_wikidata_dump(root: &Utf8Path) -> Utf8PathBuf {
+    let path = root.join("wikidata.json");
+    let payload = r#"[
+{"id":"Q64","claims":{"P1435":[{"mainsnak":{"snaktype":"value","datavalue":{"type":"wikibase-entityid","value":{"id":"Q9259"}}}}]}},
+{"id":"Q42","claims":{}}
+]"#;
+    write_file(&path, payload);
+    path
 }
 
 fn run(command: &mut Command) -> Output {
@@ -150,6 +196,76 @@ fn malformed_configuration_file_fails_without_stdout() {
     assert!(
         message.contains("failed to load configuration"),
         "stderr should report the configuration failure, got: {message}"
+    );
+}
+
+#[test]
+fn valid_configuration_file_reaches_source_validation() {
+    let (dir, mut command) = isolated_command();
+    let root = workspace_path(&dir);
+    let request = root.join("request.json");
+    write_file(
+        &root.join(".wildside.toml"),
+        &format!("[cmds.solve]\nrequest_path = {request:?}\n"),
+    );
+
+    let output = run(command.arg("solve"));
+    assert_failed(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("request.json"),
+        "the configured path should reach validation, got: {message}"
+    );
+    assert!(
+        message.contains("does not exist or is not a file"),
+        "the configured path should fail source validation, got: {message}"
+    );
+    assert!(
+        !message.contains("failed to load configuration"),
+        "a valid file must not produce a configuration error, got: {message}"
+    );
+}
+
+#[cfg(feature = "store-sqlite")]
+#[test]
+fn ingest_succeeds_with_valid_inputs() {
+    let (dir, mut command) = isolated_command();
+    let root = workspace_path(&dir);
+    let osm_pbf = decode_pbf_fixture(&root, "poi_tags");
+    let wikidata_dump = write_wikidata_dump(&root);
+    let output_dir = root.join("artefacts");
+    let output = run(command
+        .arg("ingest")
+        .arg("--osm-pbf")
+        .arg(osm_pbf.as_std_path())
+        .arg("--wikidata-dump")
+        .arg(wikidata_dump.as_std_path())
+        .arg("--output-dir")
+        .arg(output_dir.as_std_path()));
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "ingest should succeed, stderr: {}",
+        stderr(&output)
+    );
+    assert!(
+        stdout(&output).is_empty(),
+        "ingest should not write to stdout, got: {}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).is_empty(),
+        "ingest should not write to stderr, got: {}",
+        stderr(&output)
+    );
+    assert!(
+        output_dir.join("pois.db").exists(),
+        "ingest should create pois.db"
+    );
+    assert!(
+        output_dir.join("pois.rstar").exists(),
+        "ingest should create pois.rstar"
     );
 }
 
