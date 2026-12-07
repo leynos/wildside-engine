@@ -366,10 +366,12 @@ document.
   derives the namespace from `T::command().get_name()` and Clap's package-name
   default, and the red run reproduces that namespace at runtime with the
   unchanged argument structs. The 0.6.0 binary build was stopped by the
-  background time limit while queued; a fresh cold build would add no
-  discriminating evidence beyond the source and red-run pair. The plan and PR
-  state that no 0.6.0 runtime probe is claimed. Date/Author: 2026-12-07 / plan
-  author.
+  background time limit while queued. A runtime probe would directly exercise
+  the 0.6.0 application integration and therefore add evidence the 0.12.0 red
+  run cannot; the substitute is accepted despite that missing runtime
+  observation because the loader source fixes the name source and the red run
+  isolates the same mechanism. The plan and PR state that no 0.6.0 runtime
+  probe is claimed. Date/Author: 2026-12-07 / plan author.
 
 ## Outcomes & retrospective
 
