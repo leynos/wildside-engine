@@ -8,8 +8,6 @@
 #[cfg(feature = "store-sqlite")]
 use base64::{Engine as _, engine::general_purpose};
 use camino::{Utf8Path, Utf8PathBuf};
-#[cfg(target_os = "linux")]
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 use wildside_fs::open_dir_and_file;
@@ -308,17 +306,25 @@ fn relative_home_is_ignored_by_discovery() {
 #[cfg(target_os = "linux")]
 #[test]
 fn unreadable_regular_configuration_file_fails() {
+    use cap_std::ambient_authority;
+    use cap_std::fs::{Dir, MetadataExt as _, PermissionsExt as _};
+
     let (dir, mut command) = isolated_command();
     let root = workspace_path(&dir);
     let config = root.join(".wildside.toml");
     write_file(&config, "[cmds.solve]\nrequest_path = \"blocked\"\n");
-    let mut permissions = std::fs::metadata(config.as_std_path())
+    let (config_dir, file_name) = open_dir_and_file(&config).expect("open configuration parent");
+    let mut permissions = config_dir
+        .metadata(file_name.as_str())
         .expect("read configuration metadata")
         .permissions();
     permissions.set_mode(0o000);
-    std::fs::set_permissions(config.as_std_path(), permissions).expect("remove read permission");
+    config_dir
+        .set_permissions(file_name.as_str(), permissions)
+        .expect("remove read permission");
 
-    let process_uid = std::fs::metadata("/proc/self")
+    let process_uid = Dir::open_ambient_dir("/proc", ambient_authority())
+        .and_then(|proc_dir| proc_dir.metadata("self"))
         .map(|metadata| metadata.uid())
         .unwrap_or(0);
     if process_uid == 0 {
