@@ -306,8 +306,7 @@ fn relative_home_is_ignored_by_discovery() {
 #[cfg(target_os = "linux")]
 #[test]
 fn unreadable_regular_configuration_file_fails() {
-    use cap_std::ambient_authority;
-    use cap_std::fs::{Dir, MetadataExt as _, PermissionsExt as _};
+    use cap_std::fs::PermissionsExt as _;
 
     let (dir, mut command) = isolated_command();
     let root = workspace_path(&dir);
@@ -322,13 +321,8 @@ fn unreadable_regular_configuration_file_fails() {
     config_dir
         .set_permissions(file_name.as_str(), permissions)
         .expect("remove read permission");
-
-    let process_uid = Dir::open_ambient_dir("/proc", ambient_authority())
-        .and_then(|proc_dir| proc_dir.metadata("self"))
-        .map(|metadata| metadata.uid())
-        .unwrap_or(0);
-    if process_uid == 0 {
-        // Root bypasses file permissions, so this case cannot be exercised.
+    if config_dir.open(file_name.as_str()).is_ok() {
+        // The process can bypass file permissions (for example, root).
         return;
     }
 

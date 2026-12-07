@@ -604,13 +604,14 @@ arguments.
   missing-argument path instead.
 - Obligation `INV-PERMISSION-DENIED`.
   Method: Linux child-process test creating a regular `.wildside.toml`,
-  removing read permission, and running `solve`; skip when the process is root
-  because permissions are bypassed. Rationale: a directory at the path is
+  removing read permission, and confirming that a capability open is denied
+  before running `solve`; skip only when the open still succeeds because the
+  process can bypass permissions. Rationale: a directory at the path is
   rejected before a read, so it does not exercise read permission. Artefact:
   `wildside-cli/tests/config_cli.rs`. Evidence: stderr must contain
   `Permission denied` and the configuration-error prefix, distinguishing it
-  from malformed and absent cases. Non-vacuity: the file is regular and the
-  process is non-root.
+  from malformed and absent cases. Non-vacuity: the capability-open denial
+  proves the file is unreadable before the binary runs.
 - Obligation `INV-MISSING-ARG`.
   Method: existing unit tests plus a child-process test with no configuration.
   Rationale: finite contract with a stable message. Artefact:
