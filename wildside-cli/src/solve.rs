@@ -67,6 +67,7 @@ const SELECTED_SOLVER_KIND: SelectedSolverKind = SelectedSolverKind::Missing;
 /// CLI arguments for the `solve` subcommand.
 #[derive(Debug, Clone, Parser, Deserialize, Serialize, OrthoConfig, Default)]
 #[command(
+    name = "solve",
     long_about = "Solve a tour request by loading prepared artefacts \
                  (pois.db, pois.rstar, popularity.bin) and querying an OSRM \
                  instance for travel time matrices. The request itself is \

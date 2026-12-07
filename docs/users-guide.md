@@ -16,6 +16,32 @@ consume the public APIs exposed by the workspace.
   `pois.db` and `pois.rstar` from an OpenStreetMap (OSM) Protocolbuffer Binary
   Format (PBF) file plus a Wikidata dump.
 
+## Command-line configuration
+
+`wildside-cli` layers each subcommand's settings from four sources, lowest
+precedence first: the struct defaults, discovered configuration files, the
+`WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment variables, and explicit flags.
+Discovery selects the home `.wildside.toml`, the first existing XDG
+`wildside/config.toml` per enabled extension, and the local project
+`.wildside.toml`; selected files merge in that order, so a later file overrides
+an earlier one, and each contributes its `[cmds.<command>]` section. The
+documented names include `WILDSIDE_CMDS_INGEST_OSM_PBF`,
+`WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP`, and `WILDSIDE_CMDS_SOLVE_REQUEST_PATH`,
+with matching `[cmds.ingest]` and `[cmds.solve]` file sections.
+
+Upgrading to OrthoConfig 0.12.0 restores those documented names. A script that
+used the accidental package-name spelling `WILDSIDE_CMDS_WILDSIDE_CLI_*` or a
+`[cmds.wildside-cli]` section must rename it to the documented subcommand
+spelling; the package-name spelling was never documented and is no longer read.
+Explicit flags continue to win over file and environment values.
+
+A discovered configuration file may use `extends`. OrthoConfig 0.12.0 resolves
+the chain ancestor-first and limits it to 64 files; a deeper chain fails with an
+`extends` depth error. Discovery also treats a relative `HOME` (or
+`USERPROFILE`) as unset, where earlier releases used the value as written.
+Provide an absolute home directory if you rely on one, and keep inheritance
+chains short.
+
 ## Core data model
 
 The `wildside-core` crate defines the types that form the API surface for

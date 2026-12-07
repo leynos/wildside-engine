@@ -3,6 +3,10 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](
 https://deepwiki.com/leynos/wildside-engine)
 
+> **Imported OrthoConfig references.** If you arrived from an imported
+> OrthoConfig guide, the upstream README is pinned in the
+> [OrthoConfig documentation index](docs/ortho-config-documentation.md).
+
 *Walking tours, powered by open data.*
 
 The Wildside engine generates personalized walking tours by combining
