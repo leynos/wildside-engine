@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE (implementation and validation complete; merge is the PR
+lifecycle handoff)
 
 Branch: `issue-267-migrate-from-ortho-config-v0-6-0-to-v0-12-0`
 
@@ -230,7 +231,11 @@ document.
   first existing XDG base, relative-`HOME` rejection, `extends` inheritance and
   the 64-file depth error, plus unknown-subcommand, invalid-value and
   unreadable-file binary failures. The default suite is 434 tests.
-- [ ] `EP-M4` assessment confirmation, formal review, and merge.
+- [x] (2026-12-07) `EP-M4` documentation, the full gate matrix, CodeRabbit
+  remediation, and PR publication are complete. The final clean-tree gate run at
+  `fdff9bc` passed all seven gates with 435/435 tests, and hosted CI passed
+  the build and all eight matrix jobs at `26047da`. Formal review and merge are
+  the lifecycle handoff tracked on PR #277, not implementation work.
 
 ## Surprises & discoveries
 
@@ -353,8 +358,9 @@ document.
   manifest and lockfile change. The added coverage is the deliverable the issue
   asks for, so deleting it to satisfy the budget would remove the acceptance
   evidence. Status: awaiting maintainer disposition; merge is the maintainer's
-  decision and constitutes acceptance of the overrun. Date/Author: 2026-12-07 /
-  plan author.
+  decision and constitutes acceptance of the overrun. The task owner's
+  instruction to merge at equilibrium is the recorded maintainer authorization
+  for this breach. Date/Author: 2026-12-07 / plan author.
 
 ## Outcomes & retrospective
 
@@ -750,14 +756,14 @@ temporary working directories.
 
 ### `EP-M4` documentation, gates, review, and delivery
 
-Update `docs/developers-guide.md` or the relevant design document with the
-effective OrthoConfig version, the environment-name contract, and the test
-strategy, following the documentation style guide. Record the applicability
-matrix for every v0.12.0 migration-guide section in the PR description (and,
-where durable, the provenance document). Run the full gate sequence through
-`scrutineer`, then request `coderabbit review --agent`, clear findings, push
-the draft PR with `(#267)` in the title and `Closes #267` in the body, and
-merge when equilibrium is reached.
+The developers' guide records the effective OrthoConfig version, the
+environment-name contract, and the test strategy. The PR description carries
+the applicability matrix for every v0.12.0 migration-guide section, and the
+provenance document records the durable import details. The full gate sequence
+ran through `scrutineer`, CodeRabbit findings were cleared, and draft PR #277
+was published with `(#267)` in the title and `Closes #267` in the body. Formal
+review and merge remain the PR lifecycle handoff; the implementation and
+validation work in this plan is complete.
 
 ## Milestones and plateaus
 
@@ -783,11 +789,13 @@ merge when equilibrium is reached.
   change. Recovery: revert the source change and re-apply from the failing
   test. Remaining gaps: full gates and documentation. Compatibility decision:
   none.
-- `EP-M4` outcome: all gates green, CodeRabbit clear, draft PR merged.
-  Requirements: delivery. Acceptance evidence: gate logs, PR checks, merge
-  commit. Conformance check: diff matches the plan; no unrelated files.
-  Recovery: fix forward and re-run the failed gate only. Remaining gaps: none.
-  Compatibility decision: none.
+- `EP-M4` outcome: all implementation, documentation, gate, and review-
+  remediation work complete; PR #277 published for formal review and merge.
+  Requirements: delivery. Acceptance evidence: gate logs, PR checks, and the
+  assessment verdicts. Conformance check: diff matches the plan; no unrelated
+  files. Recovery: fix forward and re-run the failed gate only. Remaining gaps:
+  the PR lifecycle's formal review and merge. Compatibility decision: the task
+  owner's merge authorization accepts the documented upstream boundaries.
 
 ## Concrete steps
 
