@@ -361,6 +361,15 @@ document.
   decision and constitutes acceptance of the overrun. The task owner's
   instruction to merge at equilibrium is the recorded maintainer authorization
   for this breach. Date/Author: 2026-12-07 / plan author.
+- D11. Decision: accept source inspection plus the 0.12.0 red run as the
+  `EP-M0` environment-name probe substitute. Rationale: the 0.6.0 loader source
+  derives the namespace from `T::command().get_name()` and Clap's package-name
+  default, and the red run reproduces that namespace at runtime with the
+  unchanged argument structs. The 0.6.0 binary build was stopped by the
+  background time limit while queued; a fresh cold build would add no
+  discriminating evidence beyond the source and red-run pair. The plan and PR
+  state that no 0.6.0 runtime probe is claimed. Date/Author: 2026-12-07 / plan
+  author.
 
 ## Outcomes & retrospective
 
@@ -675,8 +684,15 @@ private `merge_layers` helper.
 
 ### `EP-M0` environment-name probe
 
-Build the current baseline binary (the baseline `make test` run produces it),
-then run it with `WILDSIDE_CMDS_INGEST_OSM_PBF` and
+The preferred runtime probe built the baseline binary, but that build was
+stopped by the background time limit while queued behind the shared compiler
+pool. The accepted substitute is source inspection of the 0.6.0 loader
+(`load_and_merge_subcommand` calls `T::command().get_name()`, and Clap's derive
+names a `Parser` struct after `CARGO_PKG_NAME`) plus the 0.12.0 red run, which
+reproduces the namespace with the unchanged argument structs. Decision D11
+records this substitution. The probe remains as historical guidance:
+
+Build the baseline binary, then run it with `WILDSIDE_CMDS_INGEST_OSM_PBF` and
 `WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP` set to nonexistent paths:
 
 ```plaintext
@@ -767,11 +783,13 @@ validation work in this plan is complete.
 
 ## Milestones and plateaus
 
-- `EP-M0` outcome: measured environment-name behaviour recorded.
-  Requirements: `REQ-CONFIG-ENV-NAMES`, `AXIOM-CLAP-NAME`. Acceptance evidence:
-  probe transcript. Conformance check: no source changed; the finding is
-  recorded. Recovery: none needed. Remaining gaps: contract fix if required.
-  Compatibility decision: none.
+- `EP-M0` outcome: environment-name behaviour established from the 0.6.0
+  loader source and the 0.12.0 red run. Requirements: `REQ-CONFIG-ENV-NAMES`,
+  `AXIOM-CLAP-NAME`. Acceptance evidence: the source-level loader analysis and
+  the red-run transcript; no 0.6.0 runtime probe is claimed. Decision D11
+  records the accepted substitute. Conformance check: no production source
+  changed for the probe; the finding is recorded. Recovery: none needed.
+  Remaining gaps: none. Compatibility decision: none.
 - `EP-M1` outcome: provenance-complete v0.12.0 documentation set in `docs/`.
   Requirements: `GAP-DOCS`. Acceptance evidence: matching SHA-256 values and
   passing Markdown gates. Conformance check: imported files untouched; old
