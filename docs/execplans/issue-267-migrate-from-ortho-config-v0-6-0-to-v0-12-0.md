@@ -219,8 +219,8 @@ document.
 - [x] (2026-12-06) CodeRabbit's completeness assessment asked for ingest
   precedence and file-section coverage, binary success evidence, user-facing
   migration guidance, the multi-file discovery model, the Windows home-rung
-  boundary, and a corrected 0.6.0 probe claim. The tests were expanded to 23
-  loader cases and 11 binary cases (34 total), the user guide gained a
+  boundary, and a corrected 0.6.0 probe claim. The tests were expanded to 22
+  loader cases and 13 binary cases (35 total), the user guide gained a
   configuration migration section, and the plan model claims were corrected.
 - [x] (2026-12-06) The follow-up assessment distinguished XDG base selection,
   relative `HOME` on Unix, and `extends` as applicable. Tests now cover the
@@ -353,8 +353,8 @@ red test confirmed the same mechanism at runtime with the unchanged argument
 structs, and the fix makes `WILDSIDE_CMDS_INGEST_*`, `WILDSIDE_CMDS_SOLVE_*`,
 `[cmds.ingest]`, and `[cmds.solve]` work as documented.
 
-The suite grew from 400 tests at the baseline to 434 under default features: 23
-loader-boundary cases and 11 child-process cases. The original 18-test
+The suite grew from 400 tests at the baseline to 435 under default features: 22
+loader-boundary cases and 13 child-process cases. The original 18-test
 namespace suite failed 11 cases before the fix and passed 18 of 18 after it;
 the assessment-driven additions cover both subcommands' precedence and file
 sections, multi-file candidate order, binary success, and the valid-file
@@ -503,10 +503,13 @@ arguments.
 - `INV-RELATIVE-HOME`: a non-absolute `HOME` contributes no discovery
   candidate, on every platform.
 - `INV-EXTENDS`: a selected file's `extends` chain is merged ancestor-first,
-  and a chain longer than `MAX_EXTENDS_DEPTH` returns
-  `OrthoError::ExtendsDepthExceeded`.
+  the child overrides keys it restates, and a chain longer than
+  `MAX_EXTENDS_DEPTH` returns `OrthoError::ExtendsDepthExceeded`.
 - `INV-NO-SILENT-FAILURE`: a malformed discovered file or invalid value yields
   `CliError::Configuration`; it never yields a defaulted value.
+- `INV-PERMISSION-DENIED`: an unreadable regular configuration file yields a
+  configuration error whose diagnostic distinguishes permission denial from
+  malformed or absent configuration.
 - `INV-MISSING-ARG`: with no layer supplying a required key, conversion yields
   `CliError::MissingArgument` naming that key and its documented environment
   variable.
@@ -576,18 +579,21 @@ arguments.
   fails if every XDG base is merged. Non-vacuity: both files exist with
   different values.
 - Obligation `INV-RELATIVE-HOME`.
-  Method: set `HOME` to a relative path and leave the project empty; assert the
-  merged field is unset. Rationale: v0.12.0 treats a non-absolute home as
-  unset. Artefact: same test module. Evidence: the assertion fails if the
-  relative home is joined to the process directory. Non-vacuity: the absolute
-  XDG bases are empty, so only a home candidate could supply the value.
+  Method: child-process test with a configuration file under `relative-home`
+  and the child working directory one level above it; run with relative `HOME`
+  and assert the file is not read, then repeat with the absolute path and
+  assert the same file is read. Rationale: v0.12.0 treats a non-absolute home
+  as unset. Artefact: `wildside-cli/tests/config_cli.rs`. Evidence: the
+  absolute control proves the file is reachable, so the relative case is not
+  vacuous. Non-vacuity: both runs use the same file.
 - Obligation `INV-EXTENDS`.
-  Method: a child `.wildside.toml` extends a parent that supplies one key and
-  adds another; a 65-file chain asserts the depth diagnostic. Rationale: the
-  subcommand loader uses the inheritance-aware file loader. Artefact: same test
-  module. Evidence: the inheritance test fails if the parent is ignored; the
-  depth test fails if the chain is unbounded. Non-vacuity: the parent and child
-  supply different keys, and the chain names 65 distinct files.
+  Method: a child `.wildside.toml` extends a parent; both supply different
+  values for `request_path` and only the parent supplies `osrm_base_url`. A
+  65-file chain asserts the depth diagnostic. Rationale: the subcommand loader
+  uses the inheritance-aware file loader. Artefact: same test module. Evidence:
+  the child must override the parent's value while the parent-only key
+  survives; the depth test fails if the chain is unbounded. Non-vacuity: both
+  keys and all 65 files exist.
 - Obligation `INV-NO-SILENT-FAILURE`.
   Method: child-process integration test running the built binary with a
   malformed `.wildside.toml` in a temporary working directory. Rationale: the
@@ -596,6 +602,15 @@ arguments.
   containing the configuration failure, with `Command::env_clear` and explicit
   environment. Non-vacuity: a valid-file control run reaches the
   missing-argument path instead.
+- Obligation `INV-PERMISSION-DENIED`.
+  Method: Linux child-process test creating a regular `.wildside.toml`,
+  removing read permission, and running `solve`; skip when the process is root
+  because permissions are bypassed. Rationale: a directory at the path is
+  rejected before a read, so it does not exercise read permission. Artefact:
+  `wildside-cli/tests/config_cli.rs`. Evidence: stderr must contain
+  `Permission denied` and the configuration-error prefix, distinguishing it
+  from malformed and absent cases. Non-vacuity: the file is regular and the
+  process is non-root.
 - Obligation `INV-MISSING-ARG`.
   Method: existing unit tests plus a child-process test with no configuration.
   Rationale: finite contract with a stable message. Artefact:

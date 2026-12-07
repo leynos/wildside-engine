@@ -8,6 +8,8 @@
 #[cfg(feature = "store-sqlite")]
 use base64::{Engine as _, engine::general_purpose};
 use camino::{Utf8Path, Utf8PathBuf};
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 use wildside_fs::open_dir_and_file;
@@ -16,8 +18,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_wildside");
 
 /// Build a child command whose configuration search is confined to a fresh
 /// temporary directory.
-fn isolated_command() -> (TempDir, Command) {
-    let dir = TempDir::new().expect("tempdir");
+fn command_in(dir: &TempDir) -> Command {
     let mut command = Command::new(BIN);
     command
         .current_dir(dir.path())
@@ -25,6 +26,12 @@ fn isolated_command() -> (TempDir, Command) {
         .env("HOME", dir.path())
         .env("XDG_CONFIG_HOME", dir.path())
         .env("XDG_CONFIG_DIRS", dir.path());
+    command
+}
+
+fn isolated_command() -> (TempDir, Command) {
+    let dir = TempDir::new().expect("tempdir");
+    let command = command_in(&dir);
     (dir, command)
 }
 
@@ -261,6 +268,75 @@ fn unreadable_configuration_file_fails_without_stdout() {
         wildside_fs::create_dir_all(root.join(".wildside.toml"))
             .expect("create a directory where the configuration file should be");
     });
+}
+
+#[test]
+fn relative_home_is_ignored_by_discovery() {
+    let (dir, mut command) = isolated_command();
+    let root = workspace_path(&dir);
+    let relative_home = root.join("relative-home");
+    wildside_fs::create_dir_all(&relative_home).expect("create relative home");
+    let request = root.join("relative-request.json");
+    write_file(
+        &relative_home.join(".wildside.toml"),
+        &format!("[cmds.solve]\nrequest_path = {request:?}\n"),
+    );
+
+    let output = run(command.env("HOME", "relative-home").arg("solve"));
+    assert_failed(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("missing request"),
+        "a relative HOME should be treated as unset, got: {message}"
+    );
+    assert!(
+        !message.contains("relative-request.json"),
+        "the relative home file must not be read, got: {message}"
+    );
+
+    let output = run(command_in(&dir)
+        .env("HOME", relative_home.as_str())
+        .arg("solve"));
+    assert_failed(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("relative-request.json"),
+        "an absolute HOME should load the same file, got: {message}"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn unreadable_regular_configuration_file_fails() {
+    let (dir, mut command) = isolated_command();
+    let root = workspace_path(&dir);
+    let config = root.join(".wildside.toml");
+    write_file(&config, "[cmds.solve]\nrequest_path = \"blocked\"\n");
+    let mut permissions = std::fs::metadata(config.as_std_path())
+        .expect("read configuration metadata")
+        .permissions();
+    permissions.set_mode(0o000);
+    std::fs::set_permissions(config.as_std_path(), permissions).expect("remove read permission");
+
+    let process_uid = std::fs::metadata("/proc/self")
+        .map(|metadata| metadata.uid())
+        .unwrap_or(0);
+    if process_uid == 0 {
+        // Root bypasses file permissions, so this case cannot be exercised.
+        return;
+    }
+
+    let output = run(command.arg("solve"));
+    assert_failed(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("failed to load configuration"),
+        "the permission failure should be a configuration error, got: {message}"
+    );
+    assert!(
+        message.to_lowercase().contains("permission denied"),
+        "stderr should distinguish the permission failure, got: {message}"
+    );
 }
 
 #[cfg(feature = "store-sqlite")]

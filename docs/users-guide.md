@@ -32,6 +32,13 @@ used the accidental package-name spelling `WILDSIDE_CMDS_WILDSIDE_CLI_*` or a
 spelling; the package-name spelling was never documented and is no longer read.
 Explicit flags continue to win over file and environment values.
 
+A discovered configuration file may use `extends`. OrthoConfig 0.12.0 resolves
+the chain ancestor-first and limits it to 64 files; a deeper chain fails with an
+`extends` depth error. Discovery also treats a relative `HOME` (or
+`USERPROFILE`) as unset, where earlier releases used the value as written.
+Provide an absolute home directory if you rely on one, and keep inheritance
+chains short.
+
 ## Core data model
 
 The `wildside-core` crate defines the types that form the API surface for

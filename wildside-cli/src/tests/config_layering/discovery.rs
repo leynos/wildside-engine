@@ -7,7 +7,7 @@
 use super::{discovery_layout, isolated_environment, workspace, write_config};
 use crate::tests::helpers::write_utf8;
 use crate::{ARG_SOLVE_REQUEST, CliError, ENV_SOLVE_REQUEST, SolveArgs, SolveConfig};
-use ortho_config::{MapEnv, SubcmdConfigMerge};
+use ortho_config::SubcmdConfigMerge;
 use rstest::rstest;
 use std::sync::Arc;
 
@@ -63,52 +63,33 @@ fn xdg_candidates_use_the_first_existing_base() -> Result<(), CliError> {
 }
 
 #[rstest]
-fn relative_home_contributes_no_candidate() -> Result<(), CliError> {
-    let (_dir, root) = workspace();
-    let project = root.join("project");
-    let xdg = root.join("xdg");
-    for directory in [&project, &xdg] {
-        wildside_fs::create_dir_all(directory).expect("create configuration directory");
-    }
-    let environment = MapEnv::new()
-        .with_current_dir(project.as_std_path())
-        .with_var("HOME", "relative-home")
-        .with_var("XDG_CONFIG_HOME", xdg.as_str())
-        .with_var("XDG_CONFIG_DIRS", xdg.as_str());
-
-    let merged = SolveArgs::default().load_and_merge_with_env(Arc::new(environment))?;
-    assert!(
-        merged.request_path.is_none(),
-        "a relative HOME must not contribute a discovery candidate"
-    );
-    Ok(())
-}
-
-#[rstest]
 fn extends_merges_the_parent_before_the_child() -> Result<(), CliError> {
     let (_dir, root) = workspace();
-    let parent_value = root.join("parent-request.json");
-    let child_artefacts = root.join("child-artefacts");
+    let parent_request = root.join("parent-request.json");
+    let child_request = root.join("child-request.json");
+    let parent_base_url = "http://parent:5000";
     write_utf8(
         &root.join("base.toml"),
-        format!("[cmds.solve]\nrequest_path = {parent_value:?}\n"),
+        format!(
+            "[cmds.solve]\nrequest_path = {parent_request:?}\nosrm_base_url = {parent_base_url:?}\n"
+        ),
     );
     write_utf8(
         &root.join(".wildside.toml"),
-        format!("extends = \"base.toml\"\n[cmds.solve]\nartefacts_dir = {child_artefacts:?}\n"),
+        format!("extends = \"base.toml\"\n[cmds.solve]\nrequest_path = {child_request:?}\n"),
     );
 
     let merged =
         SolveArgs::default().load_and_merge_with_env(Arc::new(isolated_environment(&root)))?;
     assert_eq!(
         merged.request_path.as_deref(),
-        Some(parent_value.as_path()),
-        "the parent file should supply request_path"
+        Some(child_request.as_path()),
+        "the child file should override the parent's request_path"
     );
     assert_eq!(
-        merged.artefacts_dir.as_deref(),
-        Some(child_artefacts.as_path()),
-        "the child file should supply artefacts_dir"
+        merged.osrm_base_url.as_deref(),
+        Some(parent_base_url),
+        "a key only the parent supplies should survive"
     );
     Ok(())
 }
