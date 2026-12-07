@@ -19,12 +19,15 @@ consume the public APIs exposed by the workspace.
 ## Command-line configuration
 
 `wildside-cli` layers each subcommand's settings from four sources, lowest
-precedence first: the struct defaults, a discovered `.wildside.toml`
-`[cmds.<command>]` section, `WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment
-variables, and explicit flags. The documented names include
-`WILDSIDE_CMDS_INGEST_OSM_PBF`, `WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP`, and
-`WILDSIDE_CMDS_SOLVE_REQUEST_PATH`, with matching `[cmds.ingest]` and
-`[cmds.solve]` file sections.
+precedence first: the struct defaults, discovered configuration files, the
+`WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment variables, and explicit flags.
+Discovery selects the home `.wildside.toml`, the first existing XDG
+`wildside/config.toml` per enabled extension, and the local project
+`.wildside.toml`; selected files merge in that order, so a later file overrides
+an earlier one, and each contributes its `[cmds.<command>]` section. The
+documented names include `WILDSIDE_CMDS_INGEST_OSM_PBF`,
+`WILDSIDE_CMDS_INGEST_WIKIDATA_DUMP`, and `WILDSIDE_CMDS_SOLVE_REQUEST_PATH`,
+with matching `[cmds.ingest]` and `[cmds.solve]` file sections.
 
 Upgrading to OrthoConfig 0.12.0 restores those documented names. A script that
 used the accidental package-name spelling `WILDSIDE_CMDS_WILDSIDE_CLI_*` or a

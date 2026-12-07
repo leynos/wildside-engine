@@ -3,6 +3,12 @@
 This guide records the local tooling expected by the Continuous Integration
 (CI) workflow.
 
+> **Imported OrthoConfig references.** The imported OrthoConfig guides keep
+> their upstream-relative links. If a link lands here rather than on the
+> upstream development guide, use the
+> [OrthoConfig documentation index](ortho-config-documentation.md) to reach the
+> pinned upstream targets.
+
 ## Rust toolchain
 
 The repository pins Rust in [`rust-toolchain.toml`](../rust-toolchain.toml).
@@ -315,8 +321,10 @@ policy would be bypassable in exactly the packages that carry it locally. Issue
 `wildside-cli` layers its subcommand settings with OrthoConfig 0.12.0. The
 `ingest` and `solve` argument structs derive `OrthoConfig` with the `WILDSIDE`
 prefix, and `SubcmdConfigMerge::load_and_merge` merges four tiers: the struct
-defaults, a discovered `.wildside.toml` `[cmds.<command>]` section,
-`WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment variables, and explicit
+defaults; the selected configuration files (the home `.wildside.toml`, the
+first existing XDG `wildside/config.toml` per enabled extension, and the local
+project `.wildside.toml`, merged in that order); the
+`WILDSIDE_CMDS_<COMMAND>_<FIELD>` environment variables; and explicit
 command-line values. The environment and file spellings are part of the public
 CLI contract; the design record is
 [the library architecture](wildside-engine-design/04-library-architecture.md).
