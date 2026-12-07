@@ -326,7 +326,7 @@ the Cargo package name. Each argument struct therefore carries an explicit
 `#[command(name = ...)]`; removing it would silently redirect the loader to
 `wildside-cli` and break the documented variables.
 
-`wildside-cli/src/tests/config_layering.rs` pins the precedence matrix and the
+`wildside-cli/src/tests/config_layering/` pins the precedence matrix and the
 environment names with an injected `MapEnv`, and
 `wildside-cli/tests/config_cli.rs` pins the binary's exit status and stream
 contracts in child processes. Prefer those seams over process-environment

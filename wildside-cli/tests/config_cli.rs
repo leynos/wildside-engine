@@ -182,13 +182,12 @@ fn explicit_positional_argument_beats_environment() {
     );
 }
 
-#[test]
-fn malformed_configuration_file_fails_without_stdout() {
+/// Run `solve` with a configuration prepared from `prepare` and assert that it
+/// fails with a configuration error on stderr and nothing on stdout.
+fn assert_configuration_failure(prepare: impl FnOnce(&Utf8Path)) {
     let (dir, mut command) = isolated_command();
-    write_file(
-        &workspace_path(&dir).join(".wildside.toml"),
-        "not valid toml [",
-    );
+    let root = workspace_path(&dir);
+    prepare(&root);
 
     let output = run(command.arg("solve"));
     assert_failed(&output);
@@ -197,6 +196,13 @@ fn malformed_configuration_file_fails_without_stdout() {
         message.contains("failed to load configuration"),
         "stderr should report the configuration failure, got: {message}"
     );
+}
+
+#[test]
+fn malformed_configuration_file_fails_without_stdout() {
+    assert_configuration_failure(|root| {
+        write_file(&root.join(".wildside.toml"), "not valid toml [");
+    });
 }
 
 #[test]
@@ -224,6 +230,37 @@ fn valid_configuration_file_reaches_source_validation() {
         !message.contains("failed to load configuration"),
         "a valid file must not produce a configuration error, got: {message}"
     );
+}
+
+#[test]
+fn unknown_subcommand_fails_on_stderr() {
+    let (_dir, mut command) = isolated_command();
+    let output = run(command.arg("unknown"));
+
+    assert_failed(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("unrecognized subcommand"),
+        "stderr should report the unknown subcommand, got: {message}"
+    );
+}
+
+#[test]
+fn invalid_configuration_value_fails_without_stdout() {
+    assert_configuration_failure(|root| {
+        write_file(
+            &root.join(".wildside.toml"),
+            "[cmds.solve]\nrequest_path = 42\n",
+        );
+    });
+}
+
+#[test]
+fn unreadable_configuration_file_fails_without_stdout() {
+    assert_configuration_failure(|root| {
+        wildside_fs::create_dir_all(root.join(".wildside.toml"))
+            .expect("create a directory where the configuration file should be");
+    });
 }
 
 #[cfg(feature = "store-sqlite")]

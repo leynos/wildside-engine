@@ -219,9 +219,14 @@ document.
 - [x] (2026-12-06) CodeRabbit's completeness assessment asked for ingest
   precedence and file-section coverage, binary success evidence, user-facing
   migration guidance, the multi-file discovery model, the Windows home-rung
-  boundary, and a corrected 0.6.0 probe claim. The tests were expanded to 19
-  loader cases and 8 binary cases (27 total), the user guide gained a
+  boundary, and a corrected 0.6.0 probe claim. The tests were expanded to 23
+  loader cases and 11 binary cases (34 total), the user guide gained a
   configuration migration section, and the plan model claims were corrected.
+- [x] (2026-12-06) The follow-up assessment distinguished XDG base selection,
+  relative `HOME` on Unix, and `extends` as applicable. Tests now cover the
+  first existing XDG base, relative-`HOME` rejection, `extends` inheritance and
+  the 64-file depth error, plus unknown-subcommand, invalid-value and
+  unreadable-file binary failures. The default suite is 434 tests.
 - [ ] `EP-M4` assessment confirmation, formal review, and merge.
 
 ## Surprises & discoveries
@@ -274,11 +279,13 @@ document.
   `/tmp/wildside-pr277-monitor.4lvwZ7m8/run.json` and the PR checks. Impact:
   this supersedes the load-induced local `all-features` timeouts as matrix
   evidence.
-- Observation: the subcommand loader does not stop at the first discovered
-  file. It merges the selected section from every existing candidate in order,
-  so a later project file overrides an earlier home file. Evidence: the pinned
-  upstream `load_from_files` and the new two-file test. Impact: the plan's
-  original discovery model was wrong and has been corrected.
+- Observation: the subcommand loader does not stop at the first existing home
+  file. It merges the selected section from each selected candidate in order,
+  so a later project file overrides an earlier home file; XDG bases, however,
+  contribute only their first existing file per extension. Evidence: the pinned
+  upstream `load_from_files` and `push_xdg_candidates`, plus the multi-file and
+  XDG-selection tests. Impact: the plan's original discovery model was wrong
+  and has been corrected.
 
 ## Decision log
 
@@ -346,10 +353,10 @@ red test confirmed the same mechanism at runtime with the unchanged argument
 structs, and the fix makes `WILDSIDE_CMDS_INGEST_*`, `WILDSIDE_CMDS_SOLVE_*`,
 `[cmds.ingest]`, and `[cmds.solve]` work as documented.
 
-The suite grew from 400 tests at the baseline to 427 under default features: 19
-loader-boundary cases and 8 child-process cases. The original 18-test namespace
-suite failed 11 cases before the fix and passed 18 of 18 after it; the
-assessment-driven additions cover both subcommands' precedence and file
+The suite grew from 400 tests at the baseline to 434 under default features: 23
+loader-boundary cases and 11 child-process cases. The original 18-test
+namespace suite failed 11 cases before the fix and passed 18 of 18 after it;
+the assessment-driven additions cover both subcommands' precedence and file
 sections, multi-file candidate order, binary success, and the valid-file
 control. Core gates and the hosted eight-entry feature matrix passed. The
 v0.12.0 documentation was imported with matching SHA-256 values, a navigation
@@ -379,22 +386,31 @@ rstest-bdd scenarios. Neither reaches discovery, environment parsing, or the
 generated required-value schema.
 
 The application loads OrthoConfig as a subcommand merge, not as a root
-configuration. In v0.12.0 the subcommand loader reads `[cmds.<name>]` from
-discovered files (on Unix: `$HOME/.wildside.toml`, XDG
-`$XDG_CONFIG_HOME/wildside/config.toml`,
-`<each XDG_CONFIG_DIRS entry>/wildside/config.toml`, then `./.wildside.toml`)
-and `<PREFIX>_CMDS_<NAME>_*` from the environment. The `<NAME>` comes from
+configuration. In v0.12.0 the subcommand loader selects an ordered candidate
+list: the home `.wildside.toml`, the first existing XDG configuration file per
+enabled extension (the first of `$XDG_CONFIG_HOME/wildside/config.<ext>` and
+`<each XDG_CONFIG_DIRS entry>/wildside/config.<ext>`), and the local
+`./.wildside.toml`. Each selected path contributes its `[cmds.<name>]` section,
+and a later selected path overrides an earlier one. XDG bases are not all
+merged: only the first existing XDG file per extension is selected. The
+environment layer is `<PREFIX>_CMDS_<NAME>_*`, and `<NAME>` comes from
 `<T as clap::CommandFactory>::command().get_name()`. The migration guide's
 derived-discovery sections (explicit selector fail-closed, Windows path
-anchoring, `extends` depth) concern `ConfigDiscovery` used by `load()`; this
-application's subcommand loader has no `CONFIG_PATH` selector and no `extends`
-call site, so those sections are recorded as not applicable rather than tested.
+anchoring) concern `ConfigDiscovery` used by `load()`; this application's
+subcommand loader has no `CONFIG_PATH` selector, so those parts are recorded as
+not applicable.
 
-One Windows rule does reach the subcommand loader: v0.12.0 treats a non-absolute
-`HOME` or `USERPROFILE` as unset and advances to the next home rung, where
-v0.6.0 used the value as written. The workspace supports and tests Linux only,
-so this is recorded as a boundary to re-check if a Windows target is added, not
-exercised here.
+Both versions' subcommand loaders use the inheritance-aware file loader, so
+`extends` does reach this application. v0.12.0 resolves a chain iteratively and
+bounds it to `MAX_EXTENDS_DEPTH` (64 files), returning
+`OrthoError::ExtendsDepthExceeded`; v0.6.0 had no explicit bound. Inheritance
+and the depth error are tested through the application loader.
+
+v0.12.0 also treats a non-absolute `HOME` (or `USERPROFILE`) as unset and
+advances to the next home rung, where v0.6.0 used the value as written. This
+applies on Unix as well as Windows. The workspace supports and tests Linux
+only, has no documented relative-home contract, and pins the v0.12.0 treatment
+with a test; a Windows port must re-check the `USERPROFILE` rung.
 
 Gate commands: `make check-fmt`, `make lint`, `make test`, `make test-benches`,
 `make markdownlint`, `make spelling`, `make nixie`, and
@@ -462,10 +478,11 @@ then either derives defaults (`output_dir = "."`, artefact paths under
 `artefacts_dir`, `osrm_base_url` default) or reports the first missing required
 value in field order.
 
-File discovery for the subcommand loader is a fixed candidate list. Every
-existing parseable candidate contributes its `[cmds.<name>]` section, in
-candidate order, so a later candidate overrides an earlier one; discovery does
-not stop at the first file. Environment names are the documented
+File discovery for the subcommand loader selects an ordered candidate list: the
+home `.wildside.toml`, the first existing XDG configuration file per enabled
+extension, and the local `./.wildside.toml`. Each selected path contributes its
+`[cmds.<name>]` section, and a later selected path overrides an earlier one.
+XDG bases are not all merged. Environment names are the documented
 prefix/name/field concatenation. Preconditions: exactly one subcommand is
 parsed; each test supplies explicit file contents, environment entries, and CLI
 arguments.
@@ -478,9 +495,16 @@ arguments.
   for each subcommand and field.
 - `INV-FILE-SECTIONS`: the loader reads `[cmds.ingest]` and `[cmds.solve]` from
   the discovered file, and ignores the other subcommand's section.
-- `INV-MULTI-FILE-MERGE`: every existing parseable candidate contributes its
+- `INV-MULTI-FILE-MERGE`: each selected candidate contributes its
   `[cmds.<name>]` section in candidate order, so a later candidate overrides an
   earlier one.
+- `INV-XDG-SELECTION`: discovery selects only the first existing XDG file per
+  enabled extension across the XDG bases, rather than merging every base.
+- `INV-RELATIVE-HOME`: a non-absolute `HOME` contributes no discovery
+  candidate, on every platform.
+- `INV-EXTENDS`: a selected file's `extends` chain is merged ancestor-first,
+  and a chain longer than `MAX_EXTENDS_DEPTH` returns
+  `OrthoError::ExtendsDepthExceeded`.
 - `INV-NO-SILENT-FAILURE`: a malformed discovered file or invalid value yields
   `CliError::Configuration`; it never yields a defaulted value.
 - `INV-MISSING-ARG`: with no layer supplying a required key, conversion yields
@@ -538,12 +562,32 @@ arguments.
   temp directory. Non-vacuity: the foreign-only case asserts the field stays
   unset.
 - Obligation `INV-MULTI-FILE-MERGE`.
-  Method: two discovered files in different candidate locations (home and the
+  Method: two selected files in different candidate locations (home and the
   project working directory) both supply a solve key; assert the later project
-  candidate wins. Rationale: the loader merges every parseable candidate rather
+  candidate wins. Rationale: the loader merges each selected candidate rather
   than stopping at the first. Artefact: same test module. Evidence: the
   assertion fails if discovery stops at the home candidate. Non-vacuity: both
   files exist and supply different values.
+- Obligation `INV-XDG-SELECTION`.
+  Method: files in both `$XDG_CONFIG_HOME/wildside` and an `XDG_CONFIG_DIRS`
+  base supply the same key; assert the `XDG_CONFIG_HOME` value wins and the
+  second base is ignored. Rationale: discovery selects only the first existing
+  XDG file per extension. Artefact: same test module. Evidence: the assertion
+  fails if every XDG base is merged. Non-vacuity: both files exist with
+  different values.
+- Obligation `INV-RELATIVE-HOME`.
+  Method: set `HOME` to a relative path and leave the project empty; assert the
+  merged field is unset. Rationale: v0.12.0 treats a non-absolute home as
+  unset. Artefact: same test module. Evidence: the assertion fails if the
+  relative home is joined to the process directory. Non-vacuity: the absolute
+  XDG bases are empty, so only a home candidate could supply the value.
+- Obligation `INV-EXTENDS`.
+  Method: a child `.wildside.toml` extends a parent that supplies one key and
+  adds another; a 65-file chain asserts the depth diagnostic. Rationale: the
+  subcommand loader uses the inheritance-aware file loader. Artefact: same test
+  module. Evidence: the inheritance test fails if the parent is ignored; the
+  depth test fails if the chain is unbounded. Non-vacuity: the parent and child
+  supply different keys, and the chain names 65 distinct files.
 - Obligation `INV-NO-SILENT-FAILURE`.
   Method: child-process integration test running the built binary with a
   malformed `.wildside.toml` in a temporary working directory. Rationale: the
@@ -664,9 +708,9 @@ Apply any source change required by the v0.12.0 API. The expected changes are:
   signatures differ.
 
 Add `wildside-cli/tests/config_cli.rs` for the binary boundary and a new
-in-crate test module `wildside-cli/src/tests/config_layering.rs` (registered
-from `wildside-cli/src/tests/mod.rs`) for the loader boundary. The in-crate
-tests use `MapEnv::new().with_current_dir(temp_dir)` and
+in-crate test module `wildside-cli/src/tests/config_layering/` (registered from
+`wildside-cli/src/tests/mod.rs`) for the loader boundary. The in-crate tests use
+`MapEnv::new().with_current_dir(temp_dir)` and
 `SolveArgs::load_and_merge_with_env`; they cover file-only, file+environment,
 file+environment+CLI, documented-name, wrong-name control, file-section, and
 empty-layer cases. The binary tests use `std::process::Command` with
