@@ -18,6 +18,14 @@ tag, commit, checksums, and relative-link mapping. A link written as
 `users-guide.md` inside an imported document means the imported OrthoConfig
 guide above, not this repository's own `docs/users-guide.md`.
 
+## Compatibility pointers
+
+Imported documents link to upstream-relative paths such as
+`v0-12-0-migration-guide.md`, `cargo-orthohelp-api-guide.md`, and `adrs/`.
+Matching pointer pages in `docs/` redirect those paths to the imported copy or
+to the pinned upstream original, so the links remain navigable without editing
+the imported text.
+
 ## Upstream-only references
 
 The imported documents also link to targets that are not imported locally.
