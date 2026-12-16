@@ -122,13 +122,14 @@ so it reports that one finding as indeterminate.
 
 ## Diagram tooling
 
-Markdown diagram validation uses Mermaid CLI, `nixie-cli`, and `merman-cli`.
-The CI workflow installs them before running `make nixie`:
+Markdown diagram validation uses `nixie-cli` and `merman-cli`; no browser is
+needed. The CI workflow installs them before running `make nixie`:
 
-- Mermaid CLI is installed with Bun and verified with `mmdc --version`.
 - `nixie-cli` 1.1.0 and `merman-cli` 0.7.0 are installed by the shared
   `install-nixie` action, which downloads prebuilt, verified Merman release
   assets instead of compiling them.
+- `make nixie` runs `nixie --renderer merman`, so a missing Merman fails the
+  gate rather than falling back to a browser renderer.
 
 Local validation can use the same Make target:
 

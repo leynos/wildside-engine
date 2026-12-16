@@ -154,9 +154,7 @@ spelling: ## Enforce en-GB-oxendict spelling
 	$(TYPOS_CONFIG_BUILDER) gate --repository . --scope all
 
 nixie: ## Validate Mermaid diagrams
-	# CI currently requires --no-sandbox; remove once nixie supports
-	# environment variable control for this option
-	$(NIXIE) --no-sandbox
+	$(NIXIE) --renderer merman
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
