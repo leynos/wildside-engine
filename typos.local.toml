@@ -12,6 +12,9 @@ accepted = []
 
 [patterns]
 ignore = [
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
   'types: \[opened, reopened, synchronize, labeled, ready_for_review\]',
   'and query all enriched records, then use Diesel or bulk INSERTs to update the',
   'fn sanitise\(score: f32\) -> f32 \{',

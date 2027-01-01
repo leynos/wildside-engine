@@ -57,6 +57,7 @@ extend-ignore-re = [
     "\\.map_err\\(\\|source\\| WikidataDumpError::InitialiseLog \\{",
     "\\b(?:background|theme)_color\\b",
     "\\b(?:carousel|dropdown|footer|indicator|items|navbar|toast)-center\\b",
+    "\\b(NO|FORCE)_COLOR\\b",
     "\\bAppFactory<Ser\\b",
     "\\bFORCE_COLOR\\b",
     "\\bartifact-(?:name|server-path)\\b",
