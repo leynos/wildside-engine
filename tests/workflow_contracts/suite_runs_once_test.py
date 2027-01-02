@@ -42,7 +42,7 @@ MAKEFILE = REPOSITORY_ROOT / "Makefile"
 #: A command that runs the whole default selection, or could.
 #: Variable assignments and options may precede the target (`make -j2 test`).
 WHOLE_SUITE = re.compile(
-    r"\bmake\s+((?:\S+=\S+|-\S+)\s+)*test(?![-\w])"
+    r"\bmake\s+(?:(?:-\S+|[^\s=-][^\s=]*=\S+)\s+)*test(?![-\w])"
     r"|\bnextest\s+run\b|\bcargo\s+test\b"
 )
 BENCH_STEP_COMMAND = "make test-benches"
